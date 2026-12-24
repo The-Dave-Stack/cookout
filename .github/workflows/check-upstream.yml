@@ -1,0 +1,58 @@
+name: Check Upstream Cookout Release
+
+on:
+  schedule:
+    # Daily at 08:00 UTC
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-npm-latest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check npm latest vs synced upstream/v* tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          LATEST="$(npm view @ai-hero/cookout dist-tags.latest)"
+          echo "Latest stable @ai-hero/cookout on npm: $LATEST"
+
+          case "$LATEST" in
+            *-next-*)
+              echo "Skipping next snapshot: $LATEST"
+              exit 0
+              ;;
+          esac
+
+          TAG="upstream/v${LATEST}"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Already synced ($TAG exists)."
+            exit 0
+          fi
+
+          TITLE="Upstream Cookout v${LATEST} is available"
+          EXISTING="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number --jq 'length')"
+          if [ "$EXISTING" -gt 0 ]; then
+            echo "Notification issue already open for v${LATEST}."
+            exit 0
+          fi
+
+          gh issue create \
+            --title "$TITLE" \
+            --body "A new stable release of \`@ai-hero/cookout\` (**v${LATEST}**) is published on npm and has not yet been synced into this fork (\`${TAG}\` does not exist).
+
+          To sync cleanly (see Kraal ADR 0003):
+          \`\`\`bash
+          ./scripts/sync-upstream.sh ${LATEST}
+          \`\`\`
+          Then review the generated PR and merge manually."
