@@ -209,10 +209,13 @@ function hostOn(made: Folders, options: ServiceHostOptions): Effect.Effect<Runne
       onFalse: () => COOKOUT_ARGV,
       onTrue: () => [NODE, npmCookout],
     });
+    const nowhere = path.join(made.root, "no-proc");
     const host = {
+      boot: { deviceFile: nowhere, kernelStat: nowhere, machine: nowhere, pidNamespace: nowhere },
       cookout,
       osRelease: path.join(made.root, "osrelease"),
       platform: options.platform,
+      processes: nowhere,
       uid: TEST_UID,
       wslConf: path.join(made.root, "wsl.conf"),
     };
@@ -245,4 +248,4 @@ function serviceHost(options: ServiceHostOptions): Effect.Effect<ServiceHost, ne
   });
 }
 
-export { type ServiceHost, type ServiceHostOptions, serviceHost };
+export { type RunnerHost, type ServiceHost, type ServiceHostOptions, serviceHost };
