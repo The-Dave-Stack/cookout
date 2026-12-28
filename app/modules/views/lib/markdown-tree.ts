@@ -2,8 +2,8 @@ import { knownLanguage } from "./code-languages.ts";
 import { mentionPattern } from "../../messages/index.ts";
 
 const AT_SIGN = 1;
-const HASH_SIGN = 1;
-const CHANNEL_LINK = /(?<![\w#&/-])#[a-z0-9-]{1,80}(?![\w-])/gu;
+const CHANNEL_LINK = /(?<![\w#&/-])#(?<channel>[a-z0-9-]{1,80})(?:\/(?<thread>\d+)(?!\/?[\w-])|(?![\w-]))/gu;
+const SHORTLINK = "thread-shortlink";
 const BLOCK_PARENTS = new Set(["blockquote", "footnoteDefinition", "listItem", "root"]);
 const INLINE_PARENTS = new Set([
   "delete",
@@ -103,6 +103,20 @@ function channelLinkNode(name: string): MarkdownNode {
   return { children: [textNode(`#${name}`)], type: "link", url: `#/channels/${name}` };
 }
 
+interface ChannelLinked {
+  readonly channel: string;
+  readonly text: string;
+  readonly thread: string;
+}
+
+function linkNode({ channel, text, thread }: ChannelLinked): MarkdownNode {
+  if (thread === "") {
+    return channelLinkNode(channel);
+  }
+  const href = `#/channels/${channel}/threads/${thread}`;
+  return { children: [textNode(text)], data: { hName: SHORTLINK, hProperties: { href } }, type: "shortlink" };
+}
+
 function linkedChannels(shown: MentionsShown): readonly string[] {
   if (shown.inLink === true) {
     return [];
@@ -114,10 +128,9 @@ function channelPieces(text: string, channels: readonly string[]): readonly Mark
   const pieces: MarkdownNode[] = [];
   let kept = START;
   for (const found of text.matchAll(CHANNEL_LINK)) {
-    const [link] = found;
-    const name = link.slice(HASH_SIGN);
-    if (channels.includes(name)) {
-      pieces.push(textNode(text.slice(kept, found.index)), channelLinkNode(name));
+    const [link, channel = "", thread = ""] = found;
+    if (channels.includes(channel)) {
+      pieces.push(textNode(text.slice(kept, found.index)), linkNode({ channel, text: link, thread }));
       kept = found.index + link.length;
     }
   }
@@ -217,6 +230,8 @@ function plainPieces(node: PlainNode): string {
   }
   return pieces.join(" ");
 }
+
+export { SHORTLINK };
 
 export function remarkMessageText(shown: MentionsShown): (tree: MarkdownNode) => MarkdownNode {
   return (tree) => {

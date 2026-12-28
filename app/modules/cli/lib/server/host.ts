@@ -1,9 +1,18 @@
 import { Context, Effect, Function, Option } from "effect";
 
+interface BootFiles {
+  readonly deviceFile: string;
+  readonly kernelStat: string;
+  readonly machine: string;
+  readonly pidNamespace: string;
+}
+
 interface RunnerHost {
+  readonly boot: BootFiles;
   readonly cookout: readonly string[];
   readonly osRelease: string;
   readonly platform: string;
+  readonly processes: string;
   readonly uid: number;
   readonly wslConf: string;
 }
@@ -21,9 +30,16 @@ function userId(): number {
 
 const RunnerHost = Context.Reference<RunnerHost>("cookout/cli/RunnerHost", {
   defaultValue: () => ({
+    boot: {
+      deviceFile: "/dev/null",
+      kernelStat: "/proc/stat",
+      machine: "/etc/machine-id",
+      pidNamespace: "/proc/self/ns/pid",
+    },
     cookout: [process.execPath, ...process.argv.slice(SCRIPT_START, SCRIPT_END)],
     osRelease: "/proc/sys/kernel/osrelease",
     platform: process.platform,
+    processes: "/proc",
     uid: userId(),
     wslConf: "/etc/wsl.conf",
   }),
