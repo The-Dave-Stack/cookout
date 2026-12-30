@@ -1,3 +1,21 @@
+> ## Fork Workflow Override (The-Dave-Stack/cookout)
+>
+> **Read this before following any upstream instructions below.** The upstream workflow in this file assumes a `v1` branch, `deploy/*` tags, and worker self-merges. In this fork, the rules below take precedence:
+>
+> 1. **PR target base:** Lane PRs MUST target the epic's integration branch (`epic/*`), NEVER `v1` or `main` directly. Only the coordinator opens/merges the final epic PR into `main`.
+> 2. **Merge authority:** Builders and QA stop at **In Review** (open the PR and write `HANDOFF.md`) — NEVER self-merge. Only the coordinator merges after an independent reviewer and `.github/workflows/fork-ci.yml` pass green.
+> 3. **Fork-safe local checks:** Run these verified commands instead of upstream origin/v1 or `deploy/*`-dependent scripts (`pnpm check`, `pnpm lint:changed`, `pnpm coverage:changed`, `pnpm hygiene`, `pnpm lint-config`, `drift`):
+>    - Static & build: `pnpm typecheck`, `pnpm lint`, `pnpm seams`, `pnpm format:check`, `pnpm knip`, `pnpm build` (plus `pnpm validators:check`, `pnpm exports`, `pnpm canaries`, `pnpm fixers`, `pnpm run docs`, `pnpm api`, `pnpm render`).
+>    - Tests: `pnpm test` and `pnpm browser` (use Node 22 per `.nvmrc`; install headless Chromium locally once with `pnpm exec playwright install --only-shell chromium`).
+>    - Commits: `scripts/commit.sh` / lefthook runs `lint-ratchet`, `biome format`, `tsc`, and `depcruise` against `HEAD` and ignores the missing origin/v1 fetch. If a hook ever fails because origin/v1 is absent, verify `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, and `pnpm seams` locally before committing.
+> 4. **Fork invariants:**
+>    - **Zero DB migrations** on upstream tables or upstream's migration list.
+>    - **Zero-barrel rule:** Do not add new `index.ts` re-export barrel files in fork modules.
+>    - **Public repo hygiene:** Never commit or write secrets, `.env` files, tokens, keys, private/LAN IPs, real hostnames, personal wrapper/agent names, or absolute local home-directory paths in code, workflows, docs, commit messages, or PR descriptions.
+>    - **Cross-repo reference discipline:** Cite upstream `mattpocock/cookout#...` issues **only** inside `PATCHES.md`, never in commit messages or PR titles/bodies.
+
+---
+
 # AGENTS.md
 
 The cookout: a self-hosted, Slack-style board for people and agents. Spec: mattpocock/cookout#1.

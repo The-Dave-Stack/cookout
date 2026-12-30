@@ -1,0 +1,128 @@
+name: Fork CI
+
+# Fork-owned CI workflow for The-Dave-Stack/cookout.
+# Runs fork-safe static checks, sharded Vitest unit/integration tests + coverage,
+# and sharded Playwright browser tests without requiring origin/v1 or deploy/* tags.
+# Upstream workflow files remain unmodified for conflict-free upstream syncs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, "epic/*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NODE_COMPILE_CACHE: node_modules/.cache/node-compile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: fork-static
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Seams (dependency-cruiser)
+        run: pnpm seams
+      - name: Format check
+        run: pnpm format:check
+      - name: Knip
+        run: pnpm knip
+      - name: Validators check
+        run: pnpm validators:check
+      - name: Exports check
+        run: pnpm exports
+      - name: Canaries
+        run: pnpm canaries
+      - name: Fixers check
+        run: pnpm fixers
+      - name: Docs check
+        run: pnpm run docs
+      - name: API report check
+        run: pnpm api
+      - name: Render config check
+        run: pnpm render
+      - name: Build
+        run: pnpm build
+      - name: Whole-repo tests
+        run: pnpm test:whole-repo
+
+  tests:
+    name: tests ${{ matrix.shard }}/6
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: fork-tests
+      - name: Vitest shard ${{ matrix.shard }}/6
+        run: pnpm test:shard --shard=${{ matrix.shard }}/6 --project=!whole-repo --outputFile.blob=.vitest/blob/blob-${{ matrix.shard }}-6.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fork-vitest-blob-${{ matrix.shard }}
+          path: .vitest/blob
+          include-hidden-files: true
+          retention-days: 1
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: fork-tests
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fork-vitest-blob-*
+          path: .vitest/blob
+          merge-multiple: true
+      - name: Merge reports and enforce coverage
+        run: pnpm exec vitest run --merge-reports=.vitest/blob --coverage
+
+  browser:
+    name: browser ${{ matrix.shard }}/6
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: fork-browser
+      - uses: ./.github/actions/install-chromium
+      - name: Playwright browser shard ${{ matrix.shard }}/6
+        env:
+          NODE_COMPILE_CACHE: node_modules/.cache/node-compile
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/6
+      - name: Upload failed browser test results
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-browser-test-results-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: test-results/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
