@@ -17,11 +17,14 @@ interface Woken {
 }
 
 const FORCE_KILL_AFTER = "5 seconds";
+const SSH_ENVIRONMENT_VARIABLES: ReadonlySet<string> = new Set(["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]);
 
 const encodeLine = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 function setOnly(entries: readonly (readonly [string, string])[]): Readonly<Record<string, string>> {
-  return Record.fromEntries(Arr.filter(entries, ([, value]) => Str.isNonEmpty(value)));
+  return Record.fromEntries(
+    Arr.filter(entries, ([name, value]) => Str.isNonEmpty(value) && !SSH_ENVIRONMENT_VARIABLES.has(name)),
+  );
 }
 
 function cookoutEnvironment({ place, registration }: Woken): Readonly<Record<string, string>> {
@@ -53,7 +56,7 @@ function runEnvironment(woken: Woken): Effect.Effect<Readonly<Record<string, str
 function argvOf(woken: Woken): Effect.Effect<WakeCommand, never, LiveDeliveryNeeds> {
   const { background, place, registration } = woken;
   return Option.match(background, {
-    onNone: () => Effect.succeed(place.memory.command(registration.wakeCommand)),
+    onNone: () => Effect.succeed(place.memory.command(place.lock.command(registration, registration.wakeCommand))),
     onSome: ({ command }) =>
       Effect.map(command({ ...cookoutEnvironment(woken), PATH: registration.path }), place.memory.detached),
   });
