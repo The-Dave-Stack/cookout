@@ -128,7 +128,11 @@ interface MessagesSection extends OpenThreadsSection, SearchSection, Attachments
   readonly latestMessageId: Effect.Effect<MessageId | undefined, StorageUnavailable>;
   readonly closeThread: (id: MessageId, closing: Closing) => Fails<ThreadStateChange | undefined>;
   readonly reopenThread: (id: MessageId, reopenedAt: IsoTime) => Fails<ThreadStateChange | undefined>;
-  readonly setThreadTitle: (id: MessageId, titling: Titling) => Fails<ThreadStateChange | undefined>;
+  readonly setThreadTitle: (
+    id: MessageId,
+    titling: Titling,
+    options?: { readonly ifEmpty?: boolean },
+  ) => Fails<ThreadStateChange | undefined>;
   readonly clearThreadTitle: (id: MessageId) => Fails<ThreadStateChange | undefined>;
   readonly deleteMessage: (id: MessageId, deleting: Deleting) => Fails<Message | undefined>;
   readonly findReplyTarget: (id: MessageId) => Fails<ReplyTarget | undefined>;

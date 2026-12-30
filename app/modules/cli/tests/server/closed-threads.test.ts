@@ -127,3 +127,35 @@ it.effect("cookout message post --title prints the titled message; --title with 
     expect(thread.replies).toStrictEqual([]);
   }).pipe(Effect.provide([testCookout(), commandLineServices])),
 );
+
+it.effect(
+  "cookout thread title --if-empty sets an untitled thread, preserves an existing title, and rejects --clear",
+  () =>
+    Effect.gen(function* titleIfEmptyCli() {
+      const cookout = yield* TestCookout;
+      const [ann, bob, folder] = yield* Effect.all(
+        [cookout.createIdentity("ann"), cookout.createIdentity("bob"), freshStateFolder],
+        ONE_AT_A_TIME,
+      );
+      const { message } = yield* Effect.andThen(
+        answer(() => ann.client.createChannel({ name: "grill" })),
+        answer(() => ann.client.createMessage({ channel: "grill", text: "deploy main?" })),
+      );
+      const annEnv = { COOKOUT_STATE_DIR: folder, COOKOUT_TOKEN: ann.token, COOKOUT_URL: cookout.url };
+      const bobEnv = { COOKOUT_STATE_DIR: folder, COOKOUT_TOKEN: bob.token, COOKOUT_URL: cookout.url };
+      const results = yield* Effect.all(
+        [
+          runCookout({ args: ["thread", "title", String(message.id), "First title", "--if-empty"], env: annEnv }),
+          runCookout({ args: ["thread", "title", String(message.id), "Second title", "--if-empty"], env: bobEnv }),
+          runCookout({ args: ["thread", "title", String(message.id), "--clear", "--if-empty"], env: annEnv }),
+        ],
+        ONE_AT_A_TIME,
+      );
+
+      expect(results).toMatchObject([
+        { exitCode: 0, stdoutJson: { message: { id: message.id, title: "First title", titleSetBy: "ann" } } },
+        { exitCode: 0, stdoutJson: { message: { id: message.id, title: "First title", titleSetBy: "ann" } } },
+        { exitCode: 1, stderrJson: { error: { code: "usage" } }, stdout: "" },
+      ]);
+    }).pipe(Effect.provide([testCookout(), commandLineServices])),
+);

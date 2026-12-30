@@ -247,7 +247,10 @@ export const TopLevelMessageResponseSchema = matchesWire<TopLevelMessageResponse
 );
 
 export const SetThreadTitleRequestSchema = matchesWire<SetThreadTitleRequest>()(
-  Schema.Struct({ title: SentThreadTitleSchema }),
+  Schema.Struct({
+    ifEmpty: Schema.optionalKey(Schema.Boolean),
+    title: SentThreadTitleSchema,
+  }),
 );
 
 export const DeletedMessageResponseSchema = matchesWire<DeletedMessageResponse>()(

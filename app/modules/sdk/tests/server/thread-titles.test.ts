@@ -242,3 +242,41 @@ it.effect("each title change sends one thread event, and setting the same title 
     ]);
   }).pipe(Effect.provide(testCookout())),
 );
+
+it.effect(
+  "setThreadTitle with ifEmpty sets an untitled thread and preserves an existing title without emitting a second event",
+  () =>
+    Effect.gen(function* titleIfEmpty() {
+      const cookout = yield* TestCookout;
+      const { ann, bob } = yield* board(cookout);
+      const parent = yield* post(ann, "deploy main?");
+      const feed = yield* watching(bob.client);
+      const [first, firstEvent] = yield* Effect.all(
+        [answer(() => ann.client.setThreadTitle(parent, "Deploy main", { ifEmpty: true })), feed.nextThread],
+        ONE_AT_A_TIME,
+      );
+      const preserved = yield* answer(() => bob.client.setThreadTitle(parent, "Other title", { ifEmpty: true }));
+
+      expect(first.message).toMatchObject({ title: "Deploy main", titleSetBy: "ann" });
+      expect([firstEvent, preserved]).toStrictEqual([{ parent: first.message, type: "thread" }, first]);
+    }).pipe(Effect.provide(testCookout())),
+);
+
+it.effect("concurrent setThreadTitle with ifEmpty resolves cleanly with one winning title", () =>
+  Effect.gen(function* titleIfEmptyRace() {
+    const cookout = yield* TestCookout;
+    const { ann, bob } = yield* board(cookout);
+    const parent = yield* post(ann, "race me");
+    const [raceA, raceB] = yield* Effect.all(
+      [
+        answer(() => ann.client.setThreadTitle(parent, "Winner A", { ifEmpty: true })),
+        answer(() => bob.client.setThreadTitle(parent, "Winner B", { ifEmpty: true })),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const afterRace = yield* answer(() => ann.client.getThread(parent));
+
+    expect([raceA.message, raceB.message]).toStrictEqual([afterRace.parent, afterRace.parent]);
+    expect(["Winner A", "Winner B"]).toContain(afterRace.parent.title);
+  }).pipe(Effect.provide(testCookout())),
+);

@@ -91,13 +91,25 @@ const searchCommand = Command.make(
 const CLEARED = "";
 
 const titleOrClear: CallFailure = { code: "usage", message: "Give either the title or --clear, not both." };
+const ifEmptyWithClear: CallFailure = { code: "usage", message: "--if-empty cannot be used with --clear." };
 
 interface TitleFlags {
   readonly title: Option.Option<string>;
   readonly clear: boolean;
+  readonly ifEmpty: boolean;
 }
 
-function titleToSend({ clear, title }: TitleFlags): Effect.Effect<string, CallFailure> {
+function titleOptions(ifEmpty: boolean): { readonly ifEmpty?: true } {
+  if (ifEmpty) {
+    return { ifEmpty: true };
+  }
+  return NOTHING;
+}
+
+function titleToSend({ clear, ifEmpty, title }: TitleFlags): Effect.Effect<string, CallFailure> {
+  if (clear && ifEmpty) {
+    return Effect.fail(ifEmptyWithClear);
+  }
   if (Option.isSome(title) === clear) {
     return Effect.fail(titleOrClear);
   }
@@ -119,15 +131,19 @@ function threadCommandFor(messageIdArgument: Argument.Argument<MessageId>): Thre
     {
       clear: Flag.Boolean("clear").pipe(Flag.withDefault(false), Flag.withDescription("Remove the thread's title.")),
       id: messageIdArgument,
+      ifEmpty: Flag.Boolean("if-empty").pipe(
+        Flag.withDefault(false),
+        Flag.withDescription("Set the title only if the thread does not already have one."),
+      ),
       title: Argument.String("title").pipe(
         Argument.optional,
         Argument.withDescription("The Thread title: one line, at most 100 characters after trimming."),
       ),
     },
-    ({ clear, id, title }) =>
+    ({ clear, id, ifEmpty, title }) =>
       answered({
-        effect: Effect.flatMap(titleToSend({ clear, title }), (sent) =>
-          callServer((client) => client.setThreadTitle(id, sent)),
+        effect: Effect.flatMap(titleToSend({ clear, ifEmpty, title }), (sent) =>
+          callServer((client) => client.setThreadTitle(id, sent, titleOptions(ifEmpty))),
         ),
         text: titledText,
       }),

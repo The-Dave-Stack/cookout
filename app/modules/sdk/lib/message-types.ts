@@ -25,6 +25,7 @@ export type {
   ListOpenThreadsQuery,
   PostMessageRequest,
   SearchRequest,
+  SetThreadTitleOptions,
   ThreadSummary,
   ThreadSummaryResponse,
 } from "../../messages/client.ts";

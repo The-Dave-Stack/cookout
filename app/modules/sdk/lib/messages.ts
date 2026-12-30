@@ -6,6 +6,8 @@ import type {
   MessageDeleteCalls,
   OpenThreadCalls,
   SearchCalls,
+  SetThreadTitleOptions,
+  SetThreadTitleRequest,
   ThreadSummaryCalls,
 } from "../../messages/client.ts";
 import type {
@@ -66,10 +68,21 @@ function closedCall(server: ClientConnection, method: "PUT" | "DELETE") {
   };
 }
 
+function titleBody(title: string, options: SetThreadTitleOptions = {}): SetThreadTitleRequest {
+  if (options.ifEmpty === true) {
+    return { ifEmpty: true, title };
+  }
+  return { title };
+}
+
 function titleCall(server: ClientConnection) {
-  return async (messageId: MessageId, title: string): Promise<TopLevelMessageResponse> => {
+  return async (
+    messageId: MessageId,
+    title: string,
+    options?: SetThreadTitleOptions,
+  ): Promise<TopLevelMessageResponse> => {
     const params = { id: String(messageId) };
-    const body = { title };
+    const body = titleBody(title, options);
     const answer = await send(server, {
       body,
       isExpected: isTopLevelMessageResponse,

@@ -33,6 +33,8 @@ const REOPEN_AT = `UPDATE messages SET closed_at = NULL, closed_by = NULL, reope
 
 const SET_TITLE = `UPDATE messages SET title = ?, title_set_by = ?, title_set_at = ?
   WHERE id = ? AND (title IS NULL OR title <> ?) RETURNING id`;
+const SET_TITLE_IF_EMPTY = `UPDATE messages SET title = ?, title_set_by = ?, title_set_at = ?
+  WHERE id = ? AND (title IS NULL OR title = '') RETURNING id`;
 const CLEAR_TITLE = `UPDATE messages SET title = NULL, title_set_by = NULL, title_set_at = NULL
   WHERE id = ? AND title IS NOT NULL RETURNING id`;
 
@@ -91,8 +93,13 @@ function sqlClosedThreads(options: ClosedThreadsOptions): ClosedThreadsSection {
     closeThread: (id, { closedAt, closedBy }) =>
       changeThread(options, id, (parent) => db.get(CLOSE, closedAt, closedBy, parent)),
     reopenThread: (id, reopenedAt) => changeThread(options, id, (parent) => db.get(REOPEN_AT, reopenedAt, parent)),
-    setThreadTitle: (id, { title, titleSetAt, titleSetBy }) =>
-      changeThread(options, id, (parent) => db.get(SET_TITLE, title, titleSetBy, titleSetAt, parent, title)),
+    setThreadTitle: (id, { title, titleSetAt, titleSetBy }, titleOptions = {}) =>
+      changeThread(options, id, (parent) => {
+        if (titleOptions.ifEmpty === true) {
+          return db.get(SET_TITLE_IF_EMPTY, title, titleSetBy, titleSetAt, parent);
+        }
+        return db.get(SET_TITLE, title, titleSetBy, titleSetAt, parent, title);
+      }),
   };
 }
 
