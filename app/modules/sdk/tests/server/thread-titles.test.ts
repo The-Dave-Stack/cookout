@@ -262,6 +262,22 @@ it.effect(
     }).pipe(Effect.provide(testCookout())),
 );
 
+it.effect(
+  "setThreadTitle with ifEmpty and an empty title preserves an existing title and refuses a missing message",
+  () =>
+    Effect.gen(function* emptyTitleIfEmpty() {
+      const cookout = yield* TestCookout;
+      const { ann } = yield* board(cookout);
+      const parent = yield* post(ann, "deploy main?");
+      const titled = yield* answer(() => ann.client.setThreadTitle(parent, "Deploy main"));
+      const kept = yield* answer(() => ann.client.setThreadTitle(parent, "", { ifEmpty: true }));
+      const missing = yield* refusal(() => ann.client.setThreadTitle(messageId(MISSING), "", { ifEmpty: true }));
+
+      expect(kept).toStrictEqual(titled);
+      expect(missing).toMatchObject({ code: "message_not_found", status: NOT_FOUND });
+    }).pipe(Effect.provide(testCookout())),
+);
+
 it.effect("concurrent setThreadTitle with ifEmpty resolves cleanly with one winning title", () =>
   Effect.gen(function* titleIfEmptyRace() {
     const cookout = yield* TestCookout;

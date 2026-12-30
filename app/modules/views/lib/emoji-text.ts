@@ -1,5 +1,4 @@
 const START = 0;
-const SHORTCODE_GROUP = 1;
 
 const SHORTCODE_EMOJIS: ReadonlyMap<string, string> = new Map([
   ["+1", "👍"],
@@ -233,11 +232,7 @@ const SHORTCODE_PATTERN = /(?<![A-Za-z0-9_]):(?<code>[a-z0-9_+-]+):(?![A-Za-z0-9
 const EMOTICON_PATTERN =
   /(?<=^|[\s([{"'])(?<emoticon>:-?\)|:-?D|:-?\(|;-?\)|:-?[Pp]|:-?[Oo]|:-?\/|:'-?\(|:-?\||[B8]-\)|<\/?3)(?=$|[\s)\]},.!?;'"])/gu;
 
-function replaceShortcode(match: string, ...args: readonly unknown[]): string {
-  const code = args[SHORTCODE_GROUP - SHORTCODE_GROUP];
-  if (typeof code !== "string") {
-    return match;
-  }
+function replaceShortcode(match: string, code: string): string {
   return SHORTCODE_EMOJIS.get(code) ?? match;
 }
 
