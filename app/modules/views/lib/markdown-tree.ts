@@ -1,5 +1,6 @@
 import { knownLanguage } from "./code-languages.ts";
 import { mentionPattern } from "../../messages/index.ts";
+import { renderShortcodesInText } from "./emoji-text.ts";
 
 const AT_SIGN = 1;
 const CHANNEL_LINK = /(?<![\w#&/-])#(?<channel>[a-z0-9-]{1,80})(?:\/(?<thread>\d+)(?!\/?[\w-])|(?![\w-]))/gu;
@@ -143,6 +144,13 @@ function splitChannels(text: string, shown: MentionsShown): readonly MarkdownNod
   return channelPieces(text, channels);
 }
 
+function shortcodePiece(piece: MarkdownNode): MarkdownNode {
+  if (piece.type !== "text") {
+    return piece;
+  }
+  return textNode(renderShortcodesInText(piece.value ?? ""));
+}
+
 function splitMentions(text: string, shown: MentionsShown): readonly MarkdownNode[] {
   const pieces: MarkdownNode[] = [];
   let kept = START;
@@ -162,6 +170,7 @@ function splitMentions(text: string, shown: MentionsShown): readonly MarkdownNod
       }
       return [piece];
     })
+    .map((piece) => shortcodePiece(piece))
     .filter((piece) => piece.type !== "text" || piece.value !== "");
 }
 

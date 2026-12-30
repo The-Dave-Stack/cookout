@@ -117,3 +117,84 @@ it.effect("a post with a 101-character or two-line title is refused 400 invalid_
     expect(page.messages).toStrictEqual([]);
   }).pipe(Effect.provide(testCookout())),
 );
+
+function humanAndAgent(
+  cookout: TestCookoutService,
+): Effect.Effect<{ readonly human: TestIdentity; readonly agent: TestIdentity }> {
+  return Effect.gen(function* setupPair() {
+    const human = yield* cookout.createIdentity("ann", { kind: "human" });
+    const agent = yield* cookout.createIdentity("bot", { kind: "agent", owner: "ann" });
+    yield* answer(() => cookout.client.createChannel({ name: "grill" }));
+    return { agent, human };
+  });
+}
+
+const SCHEDULED_AT = { at: "2027-01-01T09:00", channel: "grill", timeZone: "UTC" } as const;
+
+it.effect(
+  "when COOKOUT_REQUIRE_AGENT_THREAD_TITLE is enabled, untitled top-level agent posts and agent scheduled messages are refused",
+  () =>
+    Effect.gen(function* requireAgentThreadTitleRefusals() {
+      const cookout = yield* TestCookout;
+      const { agent, human } = yield* humanAndAgent(cookout);
+      const refused = yield* Effect.all(
+        [
+          refusal(() => agent.client.createMessage({ channel: "grill", text: "hello" })),
+          refusal(() => agent.client.createMessage({ channel: "grill", text: "hello", title: "   " })),
+          refusal(() => agent.client.createScheduledMessage({ ...SCHEDULED_AT, text: "scheduled hello" })),
+        ],
+        ONE_AT_A_TIME,
+      );
+      const [page, schedules] = yield* Effect.all(
+        [answer(() => human.client.listMessages("grill")), answer(() => human.client.listScheduledMessages())],
+        ONE_AT_A_TIME,
+      );
+
+      expect(refused).toMatchObject(
+        Arr.replicate({ code: "thread_title_required", status: BAD_REQUEST }, refused.length),
+      );
+      expect([page.messages, schedules.scheduledMessages]).toStrictEqual([[], []]);
+    }).pipe(Effect.provide(testCookout({ requireAgentThreadTitle: true }))),
+);
+
+it.effect(
+  "when COOKOUT_REQUIRE_AGENT_THREAD_TITLE is enabled, titled agent posts, agent replies, and human posts or schedules succeed",
+  () =>
+    Effect.gen(function* requireAgentThreadTitleAllowed() {
+      const cookout = yield* TestCookout;
+      const { agent, human } = yield* humanAndAgent(cookout);
+      const [humanPost, agentTitled, humanScheduled] = yield* Effect.all(
+        [
+          answer(() => human.client.createMessage({ channel: "grill", text: "human untitled" })),
+          answer(() => agent.client.createMessage({ channel: "grill", text: "agent titled", title: "Status update" })),
+          answer(() => human.client.createScheduledMessage({ ...SCHEDULED_AT, text: "human scheduled" })),
+        ],
+        ONE_AT_A_TIME,
+      );
+      const agentReply = yield* answer(() =>
+        agent.client.createMessage({ channel: "grill", replyTo: humanPost.message.id, text: "agent reply" }),
+      );
+
+      expect(humanPost.message).not.toHaveProperty("title");
+      expect(agentTitled.message).toMatchObject({ title: "Status update", titleSetBy: "bot" });
+      expect(agentReply.message).toMatchObject({ kind: "reply", replyTo: humanPost.message.id });
+      expect(humanScheduled.scheduledMessage).toMatchObject({ channel: "grill", text: "human scheduled" });
+    }).pipe(Effect.provide(testCookout({ requireAgentThreadTitle: true }))),
+);
+
+it.effect("by default, agents can post untitled top-level messages and create scheduled messages", () =>
+  Effect.gen(function* requireAgentThreadTitleOffByDefault() {
+    const cookout = yield* TestCookout;
+    const { agent } = yield* humanAndAgent(cookout);
+    const [posted, scheduled] = yield* Effect.all(
+      [
+        answer(() => agent.client.createMessage({ channel: "grill", text: "hello" })),
+        answer(() => agent.client.createScheduledMessage({ ...SCHEDULED_AT, text: "scheduled hello" })),
+      ],
+      ONE_AT_A_TIME,
+    );
+
+    expect(posted.message).not.toHaveProperty("title");
+    expect(scheduled.scheduledMessage).toMatchObject({ channel: "grill", text: "scheduled hello" });
+  }).pipe(Effect.provide(testCookout())),
+);

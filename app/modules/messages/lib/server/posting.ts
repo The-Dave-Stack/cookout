@@ -7,6 +7,7 @@ import type { PubSub, Scope } from "effect";
 import {
   closeWithoutReplyTo,
   messageNotFound,
+  refuseUntitledAgentPost,
   replyInOtherChannel,
   seenWithoutReplyTo,
   threadDeleted,
@@ -171,13 +172,18 @@ function answerTo(storage: Storage["Service"], message: Message): Fails<MessageR
   );
 }
 
+function validatePost(author: Identity, message: PostMessage): Effect.Effect<void, Refusal> {
+  const unfit = unfitRefusal(message);
+  if (Option.isSome(unfit)) {
+    return Effect.fail(unfit.value);
+  }
+  return refuseUntitledAgentPost({ author, replyTo: message.replyTo, title: message.title });
+}
+
 function postWith(posting: Posting): (author: Identity, message: PostMessage) => Fails<MessageResponse> {
   return (author, message) =>
     Effect.gen(function* postMessage() {
-      const unfit = unfitRefusal(message);
-      if (Option.isSome(unfit)) {
-        return yield* Effect.fail(unfit.value);
-      }
+      yield* validatePost(author, message);
       const { attachments = [], ...rest } = message;
       const mentioned = yield* mentionsOf({
         author,

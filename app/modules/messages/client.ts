@@ -65,8 +65,14 @@ export interface MessageDeleteCalls {
   readonly deleteMessage: (messageId: MessageId) => Promise<DeletedMessageResponse>;
 }
 
+/** Options for `PUT /v1/messages/:id/title`. */
+export interface SetThreadTitleOptions {
+  /** When `true`, sets the title only if the thread currently has no title. */
+  readonly ifEmpty?: boolean;
+}
+
 /** The body of `PUT /v1/messages/:id/title`. */
-export interface SetThreadTitleRequest {
+export interface SetThreadTitleRequest extends SetThreadTitleOptions {
   /**
    * The thread's new title, trimmed, then at most 100 characters on one line (400 `invalid_request` otherwise). Empty,
    * or only whitespace, clears the title.
@@ -97,7 +103,11 @@ export interface ClosedThreadCalls {
    * nothing changes. Setting the same title again changes nothing. A title is not a message: it mentions nobody and
    * moves no Read position, and a reply keeps it. A missing message is 404 `message_not_found`.
    */
-  readonly setThreadTitle: (messageId: MessageId, title: string) => Promise<TopLevelMessageResponse>;
+  readonly setThreadTitle: (
+    messageId: MessageId,
+    title: string,
+    options?: SetThreadTitleOptions,
+  ) => Promise<TopLevelMessageResponse>;
 }
 
 /** `GET /v1/messages/:id/thread/summary`: the thread holding the message, without its replies. */

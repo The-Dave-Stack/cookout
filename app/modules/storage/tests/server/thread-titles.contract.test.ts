@@ -140,3 +140,46 @@ it.effect.each(storageLayers)(
       expect([thread.parent, page.messages]).toStrictEqual([parent, [parent]]);
     }),
 );
+
+it.effect.each(storageLayers)(
+  "storage contract ($adapter): setThreadTitle with ifEmpty sets an untitled thread and preserves an existing title",
+  ({ layer }) =>
+    Effect.gen(function* setIfEmpty() {
+      const { storage } = yield* openStore(layer);
+      yield* storage.createChannel(channel("grill"));
+      const parent = yield* appendTo(storage)(newMessage("grill", "parent"));
+      const first = yield* present(storage.setThreadTitle(parent.id, adasTitle, { ifEmpty: true }));
+      const second = yield* present(storage.setThreadTitle(parent.id, gracesTitle, { ifEmpty: true }));
+      const thread = yield* present(storage.getThread(parent.id));
+
+      expect(first).toMatchObject({ changed: true, parent: { ...adasTitle, id: parent.id } });
+      expect(second).toStrictEqual({ changed: false, parent: first.parent });
+      expect(thread.parent).toStrictEqual(first.parent);
+    }),
+);
+
+const ONE_WINNER = 1;
+
+it.effect.each(storageLayers)(
+  "storage contract ($adapter): concurrent setThreadTitle with ifEmpty has exactly one winner and both callers see the winning title",
+  ({ layer }) =>
+    Effect.gen(function* concurrentIfEmpty() {
+      const { storage } = yield* openStore(layer);
+      yield* storage.createChannel(channel("grill"));
+      const parent = yield* appendTo(storage)(newMessage("grill", "parent"));
+      const [first, second] = yield* Effect.all(
+        [
+          present(storage.setThreadTitle(parent.id, adasTitle, { ifEmpty: true })),
+          present(storage.setThreadTitle(parent.id, gracesTitle, { ifEmpty: true })),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const thread = yield* present(storage.getThread(parent.id));
+      const winners = Arr.filter([first, second], ({ changed }) => changed);
+
+      expect(winners).toHaveLength(ONE_WINNER);
+      expect(first.parent).toStrictEqual(thread.parent);
+      expect(second.parent).toStrictEqual(thread.parent);
+      expect([adasTitle.title, gracesTitle.title]).toContain(thread.parent.title);
+    }),
+);

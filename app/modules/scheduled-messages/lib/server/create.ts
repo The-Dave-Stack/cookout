@@ -1,5 +1,6 @@
 import { DateTime, Effect, Predicate, Result } from "effect";
 import type { Storage, StorageUnavailable, StoredScheduledMessage } from "../../../storage/server.ts";
+import { refuseUntitledAgentSchedule, timingRefusal } from "./refusals.ts";
 import type { CreateScheduledMessageRequestSchema } from "./wire.ts";
 import type { Identity } from "../../../identities/index.ts";
 import type { Refusal } from "../../../http/index.ts";
@@ -7,7 +8,6 @@ import { channelNotFound } from "../../../channels/server.ts";
 import { isChannelName } from "../../../channels/index.ts";
 import { isoTimeOf } from "../../../time/server.ts";
 import { timingOf } from "./timing.ts";
-import { timingRefusal } from "./refusals.ts";
 
 type NewScheduledMessageRequest = typeof CreateScheduledMessageRequestSchema.Type;
 
@@ -38,9 +38,13 @@ function stored({ asked, caller, storage }: Creating, now: DateTime.Utc): Fails<
 }
 
 function createdBy(creating: Creating): Fails<StoredScheduledMessage> {
-  return Effect.flatMap(DateTime.now, (now) =>
-    Effect.filterOrFail(stored(creating, now), Predicate.isNotUndefined, () => channelNotFound(creating.asked.channel)),
-  );
+  return Effect.gen(function* createScheduledMessage() {
+    yield* refuseUntitledAgentSchedule(creating.caller);
+    const now = yield* DateTime.now;
+    return yield* Effect.filterOrFail(stored(creating, now), Predicate.isNotUndefined, () =>
+      channelNotFound(creating.asked.channel),
+    );
+  });
 }
 
 function channelKnown({ channel, storage }: Pick<Creating, "storage"> & { readonly channel: string }): Fails<void> {

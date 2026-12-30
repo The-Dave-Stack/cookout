@@ -428,7 +428,7 @@ Concepts: [Thread](../learn/2-post-mention-reply-close.md#thread), [Closed threa
 
 #### `setThreadTitle`
 
-`setThreadTitle(messageId, title)`, `PUT /v1/messages/:id/title`: sets the [Thread title](../../GLOSSARY.md#thread-title) of the thread holding the message, and answers its top-level message with `title`, `titleSetBy` and `titleSetAt`. Any identity may title any thread; only the latest setter is kept. The title is trimmed, and an empty one clears all three fields. Over 100 characters or with a line break is 400 `invalid_request`. A title mentions nobody and moves no Read position.
+`setThreadTitle(messageId, title, options?)`, `PUT /v1/messages/:id/title`: sets the [Thread title](../../GLOSSARY.md#thread-title) of the thread holding the message, and answers its top-level message with `title`, `titleSetBy` and `titleSetAt`. Any identity may title any thread; only the latest setter is kept. Pass `{ ifEmpty: true }` to set the title atomically only when the thread does not already have one, returning the existing thread unchanged otherwise. The title is trimmed, and an empty one clears all three fields. Over 100 characters or with a line break is 400 `invalid_request`. A title mentions nobody and moves no Read position.
 
 #### `listOpenThreads`
 
@@ -823,6 +823,7 @@ Concepts: [Thread](../learn/2-post-mention-reply-close.md#thread), [Reply](../le
 - `ThreadResponse`: the answer of `getThread`: `parent`, `replies`, `receipts` and `following`.
 - `ThreadSummary`: what a link to a thread shows of it: `id`, `channel`, `text`, and `title` and `closedAt` when it has them.
 - `ThreadSummaryResponse`: the answer of `getThreadSummary`: `thread`, a `ThreadSummary`.
+- `SetThreadTitleOptions`: the optional options of `setThreadTitle`: `{ ifEmpty?: boolean }`.
 - `TopLevelMessageResponse`: the answer of `closeThread`, `reopenThread` and `setThreadTitle`.
 - `ListOpenThreadsQuery`: the query of `listOpenThreads`: `all`, `cursor` and `limit`.
 - `ListOpenThreadsResponse`: the answer of `listOpenThreads`, stalest first, with `cursor` null on the last page.

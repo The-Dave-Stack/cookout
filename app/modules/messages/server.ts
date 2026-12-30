@@ -86,10 +86,10 @@ const titleRoute: Route<Caller | Messages> = {
   handle: (params) =>
     Effect.gen(function* setThreadTitleRoute() {
       const id = yield* threadIdOf(String(params["id"]));
-      const { title } = yield* HttpServerRequest.schemaBodyJson(SetThreadTitleRequestSchema, ALL_ERRORS);
+      const request = yield* HttpServerRequest.schemaBodyJson(SetThreadTitleRequestSchema, ALL_ERRORS);
       const caller = yield* Caller;
       const messages = yield* Messages;
-      const answer = yield* messages.setThreadTitle(caller, id, title);
+      const answer = yield* messages.setThreadTitle(caller, id, request);
       return yield* HttpServerResponse.schemaJson(TopLevelMessageResponseSchema)(answer);
     }),
   method: "PUT",

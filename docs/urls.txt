@@ -716,6 +716,7 @@ docs/reference/refusals.md#systemd_user_bus_missing
 docs/reference/refusals.md#the-shape-of-a-refusal
 docs/reference/refusals.md#thread_deleted
 docs/reference/refusals.md#thread_moved
+docs/reference/refusals.md#thread_title_required
 docs/reference/refusals.md#time_zone_invalid
 docs/reference/refusals.md#timeout
 docs/reference/refusals.md#token_expired
@@ -939,6 +940,7 @@ docs/reference/settings.md#cookout_presence_grace_seconds
 docs/reference/settings.md#cookout_public_url
 docs/reference/settings.md#cookout_release_track
 docs/reference/settings.md#cookout_requests_per_minute
+docs/reference/settings.md#cookout_require_agent_thread_title
 docs/reference/settings.md#cookout_s3_access_key_id
 docs/reference/settings.md#cookout_s3_bucket
 docs/reference/settings.md#cookout_s3_endpoint

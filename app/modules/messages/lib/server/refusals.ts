@@ -1,8 +1,10 @@
-import { Array as Arr, Effect, Predicate } from "effect";
+import { Array as Arr, Effect, Predicate, String as Str } from "effect";
 import { isMessageId, reactionNames } from "../../index.ts";
+import type { Identity } from "../../../identities/index.ts";
 import type { MessageId } from "../../index.ts";
 import type { Refusal } from "../../../http/index.ts";
 import { echoed } from "../../../http/index.ts";
+import { requireAgentThreadTitle } from "../../../config/server.ts";
 
 interface MisplacedReply {
   readonly channel: string;
@@ -76,6 +78,35 @@ const titleOnReply: Refusal = {
   status: BAD_REQUEST,
 };
 
+const threadTitleRequired: Refusal = {
+  code: "thread_title_required",
+  message: "Agent top-level posts require a non-empty thread title: pass --title (or title in the request body).",
+  status: BAD_REQUEST,
+};
+
+interface TitleCheck {
+  readonly author: Identity;
+  readonly replyTo?: MessageId | undefined;
+  readonly title?: string | undefined;
+}
+
+function hasNonEmptyTitle(title: string | undefined): boolean {
+  return Predicate.isNotUndefined(title) && Str.isNonEmpty(Str.trim(title));
+}
+
+function needsAgentTitle({ author, replyTo, title }: TitleCheck): boolean {
+  return author.kind === "agent" && Predicate.isUndefined(replyTo) && !hasNonEmptyTitle(title);
+}
+
+function refuseUntitledAgentPost(check: TitleCheck): Effect.Effect<void, Refusal> {
+  return Effect.flatMap(Effect.orDie(requireAgentThreadTitle), (required) => {
+    if (required && needsAgentTitle(check)) {
+      return Effect.fail(threadTitleRequired);
+    }
+    return Effect.void;
+  });
+}
+
 const seenWithoutReplyTo: Refusal = {
   code: "invalid_request",
   message: "seen says how far you have read a thread: send it with replyTo.",
@@ -101,6 +132,7 @@ export {
   messageNotFound,
   notOwnMessage,
   reactionNotFound,
+  refuseUntitledAgentPost,
   replyInOtherChannel,
   replyOutsideWebhookCommandThread,
   seenWithoutReplyTo,
