@@ -1,0 +1,178 @@
+name: Docker Fork Release
+
+# Fork-owned Docker & tarball release workflow for The-Dave-Stack/cookout.
+# Stamps the fork version into package.json ONLY in the ephemeral CI workspace
+# (never committed on main), builds Dockerfile.fork from the locally packed tarball,
+# runs pnpm e2e:docker and a Postgres rollback check (base -> fork -> base), and
+# publishes to GHCR + GitHub pre-release ONLY on v*-kraal.* tag pushes.
+on:
+  push:
+    tags:
+      - "v*-kraal.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Fork version to build (defaults to <package.json version>-kraal.0-dryrun)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      base_version: ${{ steps.version.outputs.base_version }}
+      tarball_name: ${{ steps.pack.outputs.tarball_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: fork-docker-release
+      - uses: ./.github/actions/install-chromium
+
+      - name: Determine fork and base versions
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          base_version="$(node -p 'require("./package.json").version')"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            version="${GITHUB_REF_NAME#v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-kraal\.[0-9]+$ ]]; then
+              echo "Invalid fork tag version: $version" >&2
+              exit 1
+            fi
+          else
+            if [ -n "$INPUT_VERSION" ]; then
+              version="${INPUT_VERSION#v}"
+            else
+              version="${base_version}-kraal.0-dryrun"
+            fi
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-kraal\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid fork dispatch version: $version" >&2
+              exit 1
+            fi
+          fi
+          echo "base_version=$base_version" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved base=$base_version fork=$version"
+
+      - name: Pack base version image for Postgres rollback check
+        run: |
+          mkdir -p /tmp/base-pack
+          base_pkg_arg="$(scripts/docker-package.sh /tmp/base-pack)"
+          docker build --quiet -t "cookout-base:${{ steps.version.outputs.base_version }}" \
+            -f Dockerfile.fork \
+            --build-arg "$base_pkg_arg" \
+            --build-arg "EXPECTED_VERSION=${{ steps.version.outputs.base_version }}" \
+            /tmp/base-pack
+
+      - name: Stamp ephemeral fork version and pack tarball
+        id: pack
+        env:
+          FORK_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = process.env.FORK_VERSION;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
+          mkdir -p /tmp/fork-pack
+          fork_pkg_arg="$(scripts/docker-package.sh /tmp/fork-pack)"
+          tarball_name="$(basename "${fork_pkg_arg#COOKOUT_PACKAGE=/context/}")"
+          echo "tarball_name=$tarball_name" >> "$GITHUB_OUTPUT"
+          docker build --quiet -t "cookout-fork:${FORK_VERSION}" \
+            -f Dockerfile.fork \
+            --build-arg "$fork_pkg_arg" \
+            --build-arg "EXPECTED_VERSION=${FORK_VERSION}" \
+            /tmp/fork-pack
+          actual="$(docker run --rm "cookout-fork:${FORK_VERSION}" cookout --version)"
+          echo "Container cookout --version: $actual"
+          test "$actual" = "cookout v${FORK_VERSION}"
+
+      - name: Run Postgres rollback check (base -> fork -> base)
+        run: |
+          bash scripts/fork-pg-rollback.sh \
+            "cookout-base:${{ steps.version.outputs.base_version }}" \
+            "${{ steps.version.outputs.base_version }}" \
+            "cookout-fork:${{ steps.version.outputs.version }}" \
+            "${{ steps.version.outputs.version }}"
+
+      - name: Run Docker E2E suite on Dockerfile.fork
+        env:
+          COOKOUT_DOCKERFILE: Dockerfile.fork
+          COOKOUT_EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: pnpm e2e:docker
+
+      - id: secrets
+        if: failure() || cancelled()
+        run: node scripts/test-results-secrets.ts packages/e2e/test-results
+
+      - if: (failure() || cancelled()) && steps.secrets.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results-build-and-verify-attempt-${{ github.run_attempt }}
+          path: packages/e2e/test-results
+          retention-days: 14
+
+      - name: Upload packed tarball for publish
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-tarball-${{ steps.version.outputs.version }}
+          path: /tmp/fork-pack/${{ steps.pack.outputs.tarball_name }}
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-tarball-${{ needs.build-and-verify.outputs.version }}
+          path: /tmp/fork-pack
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push GHCR fork image
+        env:
+          FORK_VERSION: ${{ needs.build-and-verify.outputs.version }}
+          TARBALL_NAME: ${{ needs.build-and-verify.outputs.tarball_name }}
+        run: |
+          image="ghcr.io/the-dave-stack/cookout:${FORK_VERSION}"
+          docker build -t "$image" \
+            -f Dockerfile.fork \
+            --build-arg "COOKOUT_PACKAGE=/context/${TARBALL_NAME}" \
+            --build-arg "EXPECTED_VERSION=${FORK_VERSION}" \
+            /tmp/fork-pack
+          docker push "$image"
+
+      - name: Create GitHub pre-release with tarball and sha256
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORK_VERSION: ${{ needs.build-and-verify.outputs.version }}
+          TARBALL_NAME: ${{ needs.build-and-verify.outputs.tarball_name }}
+        run: |
+          cd /tmp/fork-pack
+          sha256sum "$TARBALL_NAME" > "${TARBALL_NAME}.sha256"
+          gh release create "v${FORK_VERSION}" \
+            "$TARBALL_NAME" "${TARBALL_NAME}.sha256" \
+            --prerelease \
+            --title "v${FORK_VERSION}" \
+            --notes "Fork pre-release \`${FORK_VERSION}\` (container image: \`ghcr.io/the-dave-stack/cookout:${FORK_VERSION}\`)."

@@ -1,0 +1,36 @@
+# Fork Docker image for The-Dave-Stack/cookout.
+# Installs ONLY from a locally packed tarball in the build context (never from upstream npm)
+# and verifies `cookout --version` matches the expected version during the Docker build.
+# Upstream `Dockerfile` is intentionally left untouched for conflict-free upstream syncs.
+
+FROM node:22-slim
+ARG COOKOUT_PACKAGE
+ARG EXPECTED_VERSION
+ENV NODE_ENV=production \
+    PORT=8080 \
+    COOKOUT_HOST=0.0.0.0 \
+    COOKOUT_DB=/data/cookout.db
+RUN --mount=type=bind,target=/context \
+    test -n "$COOKOUT_PACKAGE" \
+    && case "$COOKOUT_PACKAGE" in \
+         /context/*.tgz) ;; \
+         *) echo "COOKOUT_PACKAGE must be a /context/*.tgz tarball, got: $COOKOUT_PACKAGE" >&2; exit 1 ;; \
+       esac \
+    && test -f "$COOKOUT_PACKAGE" \
+    && npm install --global --omit=dev --no-fund --no-audit "$COOKOUT_PACKAGE" \
+    && expected="${EXPECTED_VERSION:-$(basename "$COOKOUT_PACKAGE" .tgz | sed 's/^ai-hero-cookout-//')}" \
+    && actual="$(cookout --version)" \
+    && echo "Verified $actual (expected $expected)" \
+    && if [ "$actual" != "cookout v$expected" ] && [ "$actual" != "$expected" ]; then \
+         echo "Version mismatch: expected cookout v$expected, got $actual" >&2; \
+         exit 1; \
+       fi \
+    && npm cache clean --force \
+    && mkdir -p /data && chown node:node /data
+VOLUME /data
+USER node
+WORKDIR /home/node
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/v1/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["cookout", "board", "start"]

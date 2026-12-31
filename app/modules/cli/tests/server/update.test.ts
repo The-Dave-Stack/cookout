@@ -8,6 +8,7 @@ import {
   silentServer,
 } from "../../../testing/server.ts";
 import { expect, it } from "@effect/vitest";
+import { RunningVersion } from "../../../releases/server.ts";
 import type { Scope } from "effect";
 import { TestClock } from "effect/testing";
 import packageJson from "../../../../../package.json" with { type: "json" };
@@ -236,6 +237,25 @@ it.effect("update refuses a Release track other than latest or next", () =>
     const { calls, result } = yield* updated(linux, { args: ["--track", "beta"], tracks: { latest: NEWER } });
 
     expect(result).toMatchObject({ exitCode: EXIT_FAILURE, stderrJson: { error: { code: "usage" } } });
+    expect(calls).toStrictEqual([]);
+  }).pipe(Effect.provide(commandLineServices)),
+);
+
+it.effect("a fork build refuses cookout update so upstream npm never overwrites it", () =>
+  Effect.gen(function* forkBuildUpdateRefused() {
+    const on = yield* serviceHost(linux);
+    const registry = yield* registryWith({ latest: NEWER });
+    const before = yield* on.calls;
+    const result = yield* runCookout({
+      args: ["update"],
+      env: { ...on.env, NPM_CONFIG_REGISTRY: registry },
+      runnerHost: on.host,
+    }).pipe(Effect.provideService(RunningVersion, "0.30.0-kraal.1"));
+    const after = yield* on.calls;
+    const calls = Arr.drop(after, before.length);
+
+    expect(result).toMatchObject({ exitCode: EXIT_FAILURE, stderrJson: { error: { code: "not_an_npm_install" } } });
+    expect(result.stderr).toContain("fork build (0.30.0-kraal.1)");
     expect(calls).toStrictEqual([]);
   }).pipe(Effect.provide(commandLineServices)),
 );

@@ -3,10 +3,11 @@ import type { FileSystem, Path } from "effect";
 import { UpdateNotices, newestVersion } from "./release-registry.ts";
 import { readConfigFile, savedTrack, writeConfigFile } from "./config-files.ts";
 import type { CallFailure } from "./adapters/call-failure.ts";
+import { RunningVersion } from "../../../releases/server.ts";
 import type { ServeLayers } from "./serve-stores.ts";
+import { isForkVersion } from "../../../releases/index.ts";
 import { isNewer } from "./release-version.ts";
 import { isWakeRun } from "../../../config/server.ts";
-import packageJson from "../../../../../package.json" with { type: "json" };
 import { printStderrText } from "./output.ts";
 
 const CHECKED_FILE = "update-checked";
@@ -16,6 +17,10 @@ const NOT_NOTICED = new Set(["board", "update"]);
 
 function noticeFor(args: readonly string[]): Effect.Effect<boolean> {
   return Effect.gen(function* shouldNotice() {
+    const running = yield* RunningVersion;
+    if (isForkVersion(running)) {
+      return false;
+    }
     const on = yield* UpdateNotices;
     const wake = yield* Effect.orElseSucceed(isWakeRun, () => false);
     const verb = Arr.get(args, VERB);
@@ -36,9 +41,10 @@ const checkedToday: Effect.Effect<boolean, never, FileSystem.FileSystem | Path.P
 );
 
 const sayNewest: Effect.Effect<void, CallFailure, FileSystem.FileSystem | Path.Path> = Effect.gen(function* newest() {
+  const running = yield* RunningVersion;
   const track = yield* savedTrack;
   const version = yield* newestVersion(track);
-  if (isNewer({ current: packageJson.version, newest: version })) {
+  if (isNewer({ current: running, newest: version })) {
     yield* printStderrText(`cookout ${version} is available: run cookout update`);
   }
 });

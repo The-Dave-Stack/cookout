@@ -1,4 +1,4 @@
-import { installedOrRefuse, newerOrRefuse, notStarted } from "./update-refusals.ts";
+import { forkOrRefuse, installedOrRefuse, newerOrRefuse, notStarted } from "./update-refusals.ts";
 import { BoardUpdateResponseSchema } from "../../../inbox/server.ts";
 import { BoardUpdates } from "./board-updates.ts";
 import type { Caller } from "../../../identities/server.ts";
@@ -16,6 +16,7 @@ const boardUpdateRoute: Route<Caller | ReleaseRegistry> = {
   handle: () =>
     Effect.gen(function* updateBoard() {
       yield* requireAdmin;
+      yield* forkOrRefuse;
       yield* installedOrRefuse;
       const update = yield* newerOrRefuse;
       const updates = yield* BoardUpdates;

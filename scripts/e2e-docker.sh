@@ -53,9 +53,14 @@ while IFS= read -r pair; do
 done < <(awk '/^\[/ { in_env = ($0 == "[env]"); next } in_env && /=/ { sub(/^[ \t]*/, ""); split($0, kv, /[ \t]*=[ \t]*/); gsub(/"/, "", kv[2]); print kv[1] "=" kv[2] }' fly.toml)
 
 echo "e2e:docker: packing this commit for the image"
+dockerfile="${COOKOUT_DOCKERFILE:-Dockerfile}"
 package_arg=$(scripts/docker-package.sh "$scratch/context")
-echo "e2e:docker: docker build -t $image --build-arg $package_arg $scratch/context"
-docker build --quiet -t "$image" -f Dockerfile --build-arg "$package_arg" "$scratch/context" > /dev/null
+build_args=(--build-arg "$package_arg")
+if [ -n "${COOKOUT_EXPECTED_VERSION:-}" ]; then
+  build_args+=(--build-arg "EXPECTED_VERSION=$COOKOUT_EXPECTED_VERSION")
+fi
+echo "e2e:docker: docker build -t $image -f $dockerfile ${build_args[*]} $scratch/context"
+docker build --quiet -t "$image" -f "$dockerfile" "${build_args[@]}" "$scratch/context" > /dev/null
 echo "e2e:docker: docker build -f packages/handler-example/Dockerfile -t $handler_image ."
 docker build --quiet -f packages/handler-example/Dockerfile -t "$handler_image" . > /dev/null
 
@@ -125,6 +130,14 @@ run_leg() {
     --env COOKOUT_SECRETS_KEY "${env_flags[@]}" \
     --env "COOKOUT_PUBLIC_URL=$url" ${store_flags[@]+"${store_flags[@]}"} "$image" > /dev/null
   wait_until 60 "the cookout container listening" "$name" logs_say "$name" '"listening"'
+  if [ -n "${COOKOUT_EXPECTED_VERSION:-}" ]; then
+    health_version=$(node -e 'fetch(process.argv[1]).then((r) => r.json()).then((d) => console.log(d.version ?? ""))' "$url/v1/health")
+    if [ "$health_version" != "$COOKOUT_EXPECTED_VERSION" ]; then
+      echo "e2e:docker: [$store] /v1/health version mismatch: expected $COOKOUT_EXPECTED_VERSION, got $health_version" >&2
+      exit 1
+    fi
+    echo "e2e:docker: [$store] /v1/health confirmed version $health_version"
+  fi
   if ! admin_session=$(docker logs "$name" 2> /dev/null | node scripts/link-session.ts "$url" admin); then
     echo "e2e:docker: [$store] the cookout's first boot printed no setup link that gave a session:" >&2
     docker logs "$name" >&2

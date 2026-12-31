@@ -1,10 +1,10 @@
 import { boardInstalled, releaseTrack } from "../../../config/server.ts";
+import { isForkVersion, isNewerVersion } from "../../index.ts";
 import type { BoardUpdateResponse } from "../../../inbox/client.ts";
 import { Effect } from "effect";
 import type { Refusal } from "../../../http/index.ts";
 import { ReleaseRegistry } from "./registry.ts";
 import { RunningVersion } from "../../../http/server.ts";
-import { isNewerVersion } from "../../index.ts";
 
 const CONFLICT = 409;
 const UNAVAILABLE = 503;
@@ -12,6 +12,18 @@ const UNAVAILABLE = 503;
 function notStarted(reason: string): Refusal {
   return { code: "update_not_started", message: `The update didn't start: ${reason}.`, status: UNAVAILABLE };
 }
+
+const forkOrRefuse: Effect.Effect<void, Refusal> = Effect.flatMap(RunningVersion, (running) => {
+  if (!isForkVersion(running)) {
+    return Effect.void;
+  }
+  return Effect.fail(
+    notStarted(
+      `this board runs a fork build (${running}) and must not be overwritten from upstream npm; ` +
+        "update it from the fork release tarball or container image instead",
+    ),
+  );
+});
 
 const installedOrRefuse: Effect.Effect<void, Refusal> = Effect.flatMap(Effect.orDie(boardInstalled), (installed) => {
   if (installed) {
@@ -43,4 +55,4 @@ const newerOrRefuse: Effect.Effect<BoardUpdateResponse, Refusal, ReleaseRegistry
   },
 );
 
-export { installedOrRefuse, newerOrRefuse, notStarted };
+export { forkOrRefuse, installedOrRefuse, newerOrRefuse, notStarted };
