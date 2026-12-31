@@ -1,4 +1,5 @@
 import { Array as Arr, Effect, Layer, Option } from "effect";
+import { isForkVersion, isNewerVersion } from "../../index.ts";
 import { releaseTrack, updateCheck } from "../../../config/server.ts";
 import { BoardUpdates } from "./board-updates.ts";
 import type { Config } from "effect";
@@ -9,7 +10,6 @@ import type { ReleaseTrack } from "../../../presence/index.ts";
 import { RunningVersion } from "../../../http/server.ts";
 import { Storage } from "../../../storage/server.ts";
 import type { StorageUnavailable } from "../../../storage/server.ts";
-import { isNewerVersion } from "../../index.ts";
 
 const A_DAY = "1 day";
 
@@ -72,7 +72,7 @@ const updateCheckLayer: Layer.Layer<never, Config.ConfigError, Storage | Offline
       };
       yield* settledUpdates(checking);
       const on = yield* updateCheck;
-      if (!on) {
+      if (!on || isForkVersion(checking.running)) {
         return;
       }
       yield* Effect.forkScoped(checkedDaily(checking));

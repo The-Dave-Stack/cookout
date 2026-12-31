@@ -5,17 +5,31 @@ import { TRACKS, saveTrack, savedTrack } from "./config-files.ts";
 import { answered, stillJson } from "./output.ts";
 import type { CallFailure } from "./adapters/call-failure.ts";
 import type { ReleaseTrack } from "./release-registry.ts";
+import { RunningVersion } from "../../../releases/server.ts";
 import { installed } from "./update-install.ts";
+import { isForkVersion } from "../../../releases/index.ts";
 import { isNewer } from "./release-version.ts";
 import { newestVersion } from "./release-registry.ts";
-import packageJson from "../../../../../package.json" with { type: "json" };
+
+function forkBuildRefused(version: string): CallFailure {
+  return {
+    code: "not_an_npm_install",
+    message:
+      `This cookout is a fork build (${version}) and must not be overwritten from upstream npm. ` +
+      "Update it from the fork release tarball or container image instead.",
+  };
+}
 
 function update(given: Option.Option<ReleaseTrack>): Effect.Effect<Updated, CallFailure, Needs> {
   return Effect.gen(function* updateCli() {
+    const running = yield* RunningVersion;
+    if (isForkVersion(running)) {
+      return yield* Effect.fail(forkBuildRefused(running));
+    }
     const track = yield* Option.match(given, { onNone: () => savedTrack, onSome: saveTrack });
     const version = yield* newestVersion(track);
-    if (!isNewer({ current: packageJson.version, newest: version })) {
-      return { track, updated: false, version: packageJson.version } satisfies Updated;
+    if (!isNewer({ current: running, newest: version })) {
+      return { track, updated: false, version: running } satisfies Updated;
     }
     return yield* installed({ track, version });
   });

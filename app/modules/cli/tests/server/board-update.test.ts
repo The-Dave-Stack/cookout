@@ -11,6 +11,7 @@ import {
   serviceHost,
 } from "../../../testing/server.ts";
 import { expect, it } from "@effect/vitest";
+import { RunningVersion } from "../../../releases/server.ts";
 import type { Scope } from "effect";
 
 interface Updated {
@@ -213,5 +214,36 @@ it.effect("with no home or state folder to find the board in, the update doesn't
     });
 
     expect(result).toMatchObject({ exitCode: EXIT_FAILURE, stderrJson: { error: { code: "update_not_started" } } });
+  }).pipe(Effect.provide(commandLineServices)),
+);
+
+it.effect("a running fork board refuses cookout board update so upstream npm never overwrites it", () =>
+  Effect.gen(function* forkBoardRefused() {
+    const on = yield* boardHost;
+    const { calls, result } = yield* updated(on, { args: ["--version", "0.31.0"], board: { runs: "0.30.0-kraal.1" } });
+
+    expect({ calls: serviceCalls(calls), result }).toMatchObject({
+      calls: [],
+      result: { exitCode: EXIT_FAILURE, stderrJson: { error: { code: "update_not_started" } } },
+    });
+    expect(result.stderr).toContain("fork build (0.30.0-kraal.1)");
+  }).pipe(Effect.provide(commandLineServices)),
+);
+
+it.effect("a fork CLI refuses cookout board update before touching any board or npm", () =>
+  Effect.gen(function* forkCliRefused() {
+    const on = yield* boardHost;
+    const result = yield* runCookout({
+      args: ["board", "update", "--port", "1", "--version", NEWER],
+      env: on.env,
+      runnerHost: on.host,
+    }).pipe(Effect.provideService(RunningVersion, "0.30.0-kraal.1"));
+    const calls = yield* on.calls;
+
+    expect({ calls: serviceCalls(calls), result }).toMatchObject({
+      calls: [],
+      result: { exitCode: EXIT_FAILURE, stderrJson: { error: { code: "update_not_started" } } },
+    });
+    expect(result.stderr).toContain("fork build (0.30.0-kraal.1)");
   }).pipe(Effect.provide(commandLineServices)),
 );
