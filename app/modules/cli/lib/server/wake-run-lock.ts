@@ -67,7 +67,10 @@ function guardedWith({ lockFileFor, program }: Pick<Probing, "lockFileFor" | "pr
   return {
     available: true,
     command: (registration, wakeCommand) =>
-      Arr.prepend(["-n", "-E", String(LOCK_CONFLICT_EXIT_CODE), lockFileFor(registration), ...wakeCommand], program),
+      Arr.prepend(
+        ["-n", "-o", "-E", String(LOCK_CONFLICT_EXIT_CODE), lockFileFor(registration), ...wakeCommand],
+        program,
+      ),
     isConflict: (exitCode) => exitCode === LOCK_CONFLICT_EXIT_CODE,
     lockFileFor,
     unavailable: Option.none(),
@@ -78,7 +81,7 @@ function probed(
   probing: Probing,
 ): Effect.Effect<WakeRunLock, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> {
   const { lockFileFor, locksFolder, probeFile, program } = probing;
-  const probe = ChildProcess.make(program, ["-n", "-E", String(LOCK_CONFLICT_EXIT_CODE), probeFile, "true"], {
+  const probe = ChildProcess.make(program, ["-n", "-o", "-E", String(LOCK_CONFLICT_EXIT_CODE), probeFile, "true"], {
     extendEnv: true,
   });
   const runProbe = Effect.scoped(

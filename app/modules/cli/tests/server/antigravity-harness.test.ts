@@ -3,12 +3,15 @@ import type { CliResult, CommandLineNeeds, TestCookout, WakeBoard } from "../../
 import {
   TestCookout as Cookout,
   commandLineServices,
+  eventsOfKind,
   freshStateFolder,
+  mention,
   registeredAgentsIn,
   registrationIn,
   runCookout,
   startRunner,
   testCookout,
+  untilRunnerEvents,
   wakeBoard,
 } from "../../../testing/server.ts";
 import { expect, it } from "@effect/vitest";
@@ -20,10 +23,14 @@ type Needs = CommandLineNeeds | TestCookout | Scope.Scope;
 const EXIT_SUCCESS = 0;
 const EXIT_FAILURE = 1;
 const ONE = 1;
+const PRIVATE_FOLDER = 0o700;
 const PRIVATE_FILE = 0o600;
+const EXECUTABLE = 0o755;
 const DEAD_PID = 4_194_305;
 const BRIGID = "brigid";
 const ONE_AT_A_TIME = { concurrency: 1 } as const;
+const ANTIGRAVITY_WAKE_SETTINGS = '{"permissions":{"allow":["command(cookout)"]}}';
+const ANTIGRAVITY_WAKE_SCRIPT = `inbox=$(cat); exec agy --resume "$1" --settings '${ANTIGRAVITY_WAKE_SETTINGS}' -p "$inbox"`;
 
 interface AgyIds {
   readonly conversation?: string;
@@ -151,7 +158,7 @@ it.effect(
 );
 
 it.effect(
-  "antigravity default wake command uses agy --resume without skipping permissions, and runner emits no Claude warning",
+  "antigravity default wake command uses headless agy -p with scoped cookout allowlist, and runner emits no Claude warning",
   () =>
     Effect.gen(function* defaultAgyWake() {
       const path = yield* Path.Path;
@@ -169,7 +176,7 @@ it.effect(
           path: env["PATH"],
           sessionId: "conv-42",
           url: on.url,
-          wakeCommand: ["agy", "--resume", "conv-42"],
+          wakeCommand: ["sh", "-c", ANTIGRAVITY_WAKE_SCRIPT, "_", "conv-42"],
         },
         mode: PRIVATE_FILE,
         stateFileExists: true,
@@ -177,6 +184,59 @@ it.effect(
       expect(said).toStrictEqual([]);
       expect(status.stdoutJson).not.toHaveProperty("registrations.0.liveDelivery");
     }).pipe(Effect.provide([testCookout(), commandLineServices])),
+);
+
+function installStubAgy(on: WakeBoard): Effect.Effect<string, never, FileSystem.FileSystem | Path.Path> {
+  return Effect.gen(function* writeStubAgy() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const bin = path.join(on.folder, "bin");
+    const argsFile = path.join(on.folder, "agy-args.txt");
+    const stub = path.join(bin, "agy");
+    yield* Effect.orDie(fs.makeDirectory(bin, { mode: PRIVATE_FOLDER, recursive: true }));
+    yield* Effect.orDie(fs.writeFileString(stub, `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\n`));
+    yield* Effect.orDie(fs.chmod(stub, EXECUTABLE));
+    return argsFile;
+  });
+}
+
+function runStubAgyWake(
+  on: WakeBoard,
+  root: string,
+  text: string,
+): Effect.Effect<{ readonly captured: readonly string[]; readonly exits: readonly unknown[] }, never, Needs> {
+  return Effect.gen(function* executeStubAgyWake() {
+    const fs = yield* FileSystem.FileSystem;
+    const argsFile = yield* installStubAgy(on);
+    yield* joinAgyWake({ on, root });
+    const runner = yield* startRunner({ COOKOUT_STATE_DIR: on.folder });
+    yield* mention({ ada: on.ada, text });
+    const events = yield* untilRunnerEvents({ agent: BRIGID, on, type: "exit" });
+    yield* runner.stop;
+    const raw = yield* Effect.orDie(fs.readFileString(argsFile));
+    return {
+      captured: Arr.filter(Str.split("\n")(raw), Str.isNonEmpty),
+      exits: eventsOfKind({ agent: BRIGID, type: "exit" })(events),
+    };
+  });
+}
+
+it.effect("antigravity default wake command forwards stdin to agy -p with --resume and scoped cookout settings", () =>
+  Effect.gen(function* defaultWakeForwardsStdin() {
+    const on = yield* wakeBoard;
+    const { captured, exits } = yield* runStubAgyWake(on, "conv-default-wake", "@brigid hello default wake");
+
+    expect(exits).toMatchObject([{ exitCode: EXIT_SUCCESS }]);
+    expect(captured).toStrictEqual([
+      "--resume",
+      "conv-default-wake",
+      "--settings",
+      ANTIGRAVITY_WAKE_SETTINGS,
+      "-p",
+      expect.stringContaining("@brigid hello default wake"),
+    ]);
+    expect(captured).not.toContain("--dangerously-skip-permissions");
+  }).pipe(Effect.provide([testCookout(), commandLineServices])),
 );
 
 it.effect("duplicate join is prevented for an active session and force-rejoin replaces the stale registration", () =>

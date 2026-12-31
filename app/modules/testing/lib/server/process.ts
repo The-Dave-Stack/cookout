@@ -14,6 +14,12 @@ interface BinaryRun {
 
 type Spawns = ChildProcessSpawner.ChildProcessSpawner | Scope.Scope;
 
+const UNREACHABLE_NPM_REGISTRY = "http://127.0.0.1:1";
+
+function binaryEnvironment(env: Readonly<Record<string, string>>): Record<string, string> {
+  return { NPM_CONFIG_REGISTRY: UNREACHABLE_NPM_REGISTRY, ...env };
+}
+
 function collect<Failure>(stream: Stream.Stream<Uint8Array, Failure>): Effect.Effect<string, Failure> {
   return stream.pipe(Stream.decodeText(), Stream.mkString);
 }
@@ -23,7 +29,7 @@ function runCookoutBinary({ args, env }: BinaryRun): Effect.Effect<CliResult, ne
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const { main } = yield* cliBundle;
     const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, [main, ...args], { env: { ...env }, extendEnv: false }),
+      ChildProcess.make(process.execPath, [main, ...args], { env: binaryEnvironment(env), extendEnv: false }),
     );
     const [stdout, stderr, exitCode] = yield* Effect.all(
       [collect(handle.stdout), collect(handle.stderr), handle.exitCode],
@@ -63,7 +69,7 @@ function watchCookoutBinary<During, Needs>({
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const { main } = yield* cliBundle;
     const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, [main, ...args], { env: { ...env }, extendEnv: false }),
+      ChildProcess.make(process.execPath, [main, ...args], { env: binaryEnvironment(env), extendEnv: false }),
     );
     const stderr = yield* allLines(handle.stderr);
     yield* stderr.started;
