@@ -13,9 +13,9 @@ const wakeCommandArgument = Argument.String("wake-command").pipe(
   Argument.withDescription(
     `The wake command's argv, after --, run with no shell. ${SESSION_ID_PLACEHOLDER} becomes this harness session's ID ` +
       "(Antigravity's ANTIGRAVITY_ROOT_CONVERSATION_ID / ANTIGRAVITY_CONVERSATION_ID, or Claude Code's " +
-      "CLAUDE_CODE_SESSION_ID). Leave it out for the harness default: agy --resume " +
-      `${SESSION_ID_PLACEHOLDER} in Antigravity, or claude --bg --resume ${SESSION_ID_PLACEHOLDER} ` +
-      "--allowedTools 'Bash(cookout:*)' in Claude Code.",
+      `CLAUDE_CODE_SESSION_ID). Leave it out for the harness default: headless agy --resume ${SESSION_ID_PLACEHOLDER} ` +
+      "-p (reading stdin, with a scoped cookout command allowlist) in Antigravity, or claude --bg --resume " +
+      `${SESSION_ID_PLACEHOLDER} --allowedTools 'Bash(cookout:*)' in Claude Code.`,
   ),
 );
 

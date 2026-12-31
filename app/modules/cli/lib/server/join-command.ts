@@ -68,7 +68,8 @@ const wakeCommandArgument = Argument.String("wake-command").pipe(
   Argument.variadic(),
   Argument.withDescription(
     "With --wake, the wake command's argv, after --. Default in Claude Code: claude --bg --resume {session-id} " +
-      "--allowedTools 'Bash(cookout:*)'; in Antigravity: agy --resume {session-id}.",
+      "--allowedTools 'Bash(cookout:*)'; in Antigravity: headless agy --resume {session-id} -p with a scoped " +
+      "cookout command allowlist.",
   ),
 );
 

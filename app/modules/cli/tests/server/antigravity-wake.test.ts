@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Option, Path, Predicate } from "effect";
+import { Array as Arr, Effect, FileSystem, Option, Path, Predicate, String as Str } from "effect";
 import type { CommandLineNeeds, TestCookout, WakeBoard } from "../../../testing/server.ts";
 import {
   TestCookout as Cookout,
@@ -25,7 +25,11 @@ type Needs = CommandLineNeeds | TestCookout | Scope.Scope;
 
 const EXIT_SUCCESS = 0;
 const LOCK_CONFLICT = 75;
+const ONE = 1;
 const TWO = 2;
+const SIGNAL_PROBE = 0;
+const DECIMAL = 10;
+const PRIVATE_FOLDER = 0o700;
 const EXECUTABLE = 0o755;
 const NOT_EXECUTABLE = 0o644;
 const BRIGID = "brigid";
@@ -148,4 +152,146 @@ it.effect.each([
 
       expect(eventsOfKind({ agent: BRIGID, type: "exit" })(events)).toMatchObject([{ exitCode: EXIT_SUCCESS }]);
     }).pipe(Effect.provide([testCookout(), commandLineServices])),
+);
+
+function writeExecutableScript(
+  file: string,
+  script: string,
+): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> {
+  return Effect.gen(function* createExecutableScript() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    yield* Effect.orDie(fs.makeDirectory(path.dirname(file), { mode: PRIVATE_FOLDER, recursive: true }));
+    yield* Effect.orDie(fs.writeFileString(file, script));
+    yield* Effect.orDie(fs.chmod(file, EXECUTABLE));
+  });
+}
+
+function readNonEmptyLines(file: string): Effect.Effect<readonly string[], never, FileSystem.FileSystem> {
+  return Effect.gen(function* loadNonEmptyLines() {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* Effect.orDie(fs.readFileString(file));
+    return Arr.filter(Str.split("\n")(text), Str.isNonEmpty);
+  });
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, SIGNAL_PROBE);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function stopPid(line: string): Effect.Effect<void> {
+  const pid = Number.parseInt(line, DECIMAL);
+  if (!Number.isInteger(pid) || pid <= SIGNAL_PROBE) {
+    return Effect.void;
+  }
+  return Effect.ignore(Effect.try({ catch: () => "stopped", try: () => process.kill(pid, "SIGTERM") }));
+}
+
+function terminatePidsFrom(pidsFile: string): Effect.Effect<void, never, FileSystem.FileSystem> {
+  return Effect.gen(function* stopDetachedChildren() {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* Effect.orElseSucceed(fs.readFileString(pidsFile), () => "");
+    yield* Effect.forEach(Arr.filter(Str.split("\n")(text), Str.isNonEmpty), stopPid, {
+      concurrency: 1,
+      discard: true,
+    });
+  });
+}
+
+function readFirstPidFrom(pidsFile: string): Effect.Effect<number, never, FileSystem.FileSystem> {
+  return Effect.gen(function* parseFirstPid() {
+    const lines = yield* readNonEmptyLines(pidsFile);
+    return Number.parseInt(
+      Option.getOrElse(Arr.head(lines), () => "0"),
+      DECIMAL,
+    );
+  });
+}
+
+function agyWakeEnv({
+  bin,
+  on,
+  root,
+  token,
+}: {
+  readonly bin: string;
+  readonly on: WakeBoard;
+  readonly root: string;
+  readonly token: string;
+}): Env {
+  return {
+    ANTIGRAVITY_AGENT: "1",
+    ANTIGRAVITY_ROOT_CONVERSATION_ID: root,
+    COOKOUT_STATE_DIR: on.folder,
+    COOKOUT_TOKEN: token,
+    COOKOUT_URL: on.url,
+    PATH: `${bin}:/usr/bin:/bin`,
+  };
+}
+
+function joinDetachedWake(
+  on: WakeBoard,
+  root: string,
+): Effect.Effect<{ readonly bin: string; readonly pidsFile: string }, never, Needs> {
+  return Effect.gen(function* setupDetachedWake() {
+    const cookout = yield* Cookout;
+    const path = yield* Path.Path;
+    const agent = yield* cookout.createIdentity(BRIGID, { owner: "ada" });
+    const pidsFile = path.join(on.folder, "detached.pids");
+    const wakeScript = path.join(on.folder, "bin", "detached-wake.sh");
+    yield* Effect.addFinalizer(() => terminatePidsFrom(pidsFile));
+    yield* writeExecutableScript(
+      wakeScript,
+      `#!/bin/sh\nsetsid sleep 30 </dev/null >/dev/null 2>&1 &\nprintf '%s\\n' "$!" >> '${pidsFile}'\nexit 0\n`,
+    );
+    const bin = yield* flockBinIn(on.folder);
+    yield* runCookout({
+      args: ["join", "--as", BRIGID, "--wake", "--", wakeScript],
+      env: agyWakeEnv({ bin, on, root, token: agent.token }),
+    });
+    return { bin, pidsFile };
+  });
+}
+
+function runSingleFlockWake({
+  bin,
+  count,
+  on,
+  text,
+}: {
+  readonly bin: string;
+  readonly count: number;
+  readonly on: WakeBoard;
+  readonly text: string;
+}): Effect.Effect<readonly unknown[], never, Needs> {
+  return Effect.gen(function* executeOneWake() {
+    const runner = yield* startRunner({ COOKOUT_STATE_DIR: on.folder, PATH: bin });
+    yield* mention({ ada: on.ada, text });
+    const events = yield* untilRunnerEvents({ agent: BRIGID, count, on, type: "exit" });
+    yield* runner.stop;
+    return events;
+  });
+}
+
+it.effect("flock -o releases the wake lock when a wake command exits while a detached setsid child stays alive", () =>
+  Effect.gen(function* flockCloseAllowsSubsequentWake() {
+    const on = yield* wakeBoard;
+    const { bin, pidsFile } = yield* joinDetachedWake(on, "conv-detached-flock");
+    yield* runSingleFlockWake({ bin, count: ONE, on, text: "@brigid first detached wake" });
+    const detachedPid = yield* readFirstPidFrom(pidsFile);
+    const aliveBeforeSecondWake = isProcessAlive(detachedPid);
+    yield* runSingleFlockWake({ bin, count: TWO, on, text: "@brigid second detached wake" });
+    const events = yield* runnerEventsIn(on);
+
+    expect(aliveBeforeSecondWake).toBe(true);
+    expect(eventsOfKind({ agent: BRIGID, type: "exit" })(events)).toMatchObject([
+      { exitCode: EXIT_SUCCESS },
+      { exitCode: EXIT_SUCCESS },
+    ]);
+  }).pipe(Effect.provide([testCookout(), commandLineServices])),
 );
