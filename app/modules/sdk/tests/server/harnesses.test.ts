@@ -31,6 +31,23 @@ function whoamiWithTool(
 }
 
 const markerSets = [
+  { markers: { ANTIGRAVITY_AGENT: "1" }, shown: "ANTIGRAVITY_AGENT=1", tool: "antigravity" },
+  {
+    markers: { ANTIGRAVITY_ROOT_CONVERSATION_ID: "root-conv-1" },
+    shown: "ANTIGRAVITY_ROOT_CONVERSATION_ID",
+    tool: "antigravity",
+  },
+  {
+    markers: { ANTIGRAVITY_CONVERSATION_ID: "conv-1" },
+    shown: "ANTIGRAVITY_CONVERSATION_ID",
+    tool: "antigravity",
+  },
+  { markers: { AI_AGENT: "antigravity" }, shown: "AI_AGENT from Antigravity", tool: "antigravity" },
+  {
+    markers: { AI_AGENT: "antigravity_1-2-3_agent" },
+    shown: "versioned AI_AGENT from Antigravity",
+    tool: "antigravity",
+  },
   { markers: { CLAUDECODE: "1" }, shown: "CLAUDECODE=1", tool: "claude-code" },
   { markers: { AI_AGENT: "claude-code" }, shown: "AI_AGENT", tool: "claude-code" },
   { markers: { AI_AGENT: "claude-code_2-1-330_agent" }, shown: "AI_AGENT from Claude Code", tool: "claude-code" },

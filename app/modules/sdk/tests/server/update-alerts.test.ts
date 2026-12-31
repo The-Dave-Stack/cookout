@@ -233,3 +233,14 @@ it.effect("a board the npm registry answers with an error raises no update alert
     expect({ alerts, reads: paths.length }).toStrictEqual({ alerts: [], reads: ONE });
   }).pipe(Effect.provide(onRegistry((fake) => fake.failNext(ONE, SERVER_ERROR), {}))),
 );
+
+it.effect("a fork build never polls the upstream npm registry nor raises an update alert", () =>
+  Effect.gen(function* forkBuildSkipsCheck() {
+    const cookout = yield* TestCookout;
+    yield* publishedForADay("0.31.0");
+    const reads = yield* cookout.registry.reads;
+    const alerts = yield* adminsUpdateAlerts;
+
+    expect({ alerts, reads }).toStrictEqual({ alerts: [], reads: NONE });
+  }).pipe(Effect.provide(testCookout({ runningVersion: "0.30.0-kraal.1" }))),
+);

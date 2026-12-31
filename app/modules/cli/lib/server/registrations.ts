@@ -2,7 +2,7 @@ import type { AgentSessionStateFailure, AgentSessionStateFile, AgentSessionState
 import { Array as Arr, Effect, FileSystem, Function, Option, Path, Predicate, Schema, String as Str } from "effect";
 import type { CallFailure, ClientWithAgentSessionState } from "./adapters/sdk.ts";
 import type { HarnessSession, HarnessSessionId } from "../../../config/index.ts";
-import { SESSION_ID_PLACEHOLDER, claudeCodeWakeCommand } from "./default-wake-command.ts";
+import { SESSION_ID_PLACEHOLDER, defaultWakeCommandFor } from "./default-wake-command.ts";
 import { identityNamePattern, isIdentityName } from "../../../identities/index.ts";
 import { joinPlace, toFailure } from "./adapters/sdk.ts";
 import { baseUrlOf } from "../../../http/client.ts";
@@ -35,7 +35,7 @@ interface RegisteredSession {
 }
 
 interface Wake {
-  readonly command: Arr.NonEmptyReadonlyArray<string>;
+  readonly command: Option.Option<Arr.NonEmptyReadonlyArray<string>>;
 }
 
 interface Registering {
@@ -64,13 +64,57 @@ function registrationFor({
   return Effect.gen(function* makeRegistration() {
     const path = yield* Path.Path;
     const found = yield* Effect.orDie(pathVariable);
-    const wakeCommand = Arr.map(wake.command, Str.replaceAll(SESSION_ID_PLACEHOLDER, sessionId));
+    const chosen = Option.getOrElse(wake.command, () => defaultWakeCommandFor(harness));
+    const wakeCommand = Arr.map(chosen, Str.replaceAll(SESSION_ID_PLACEHOLDER, sessionId));
     return { agent, directory: path.resolve("."), harness, path: found, sessionId, url, wakeCommand };
   });
 }
 
 function saveRegistration({ file, registration }: RegisteredSession): Effect.Effect<void, AgentSessionStateFailure> {
   return Effect.flatMap(Effect.orDie(encodeRegistration(registration)), file.beside(REGISTRATION_SUFFIX).write);
+}
+
+function forgetRegistration(file: AgentSessionStateFile): Effect.Effect<void, AgentSessionStateFailure> {
+  return Effect.andThen(file.beside(REGISTRATION_SUFFIX).remove, file.beside(RUNNER_SUFFIX).remove);
+}
+
+interface RegistrationsFound {
+  readonly registered: readonly RegisteredSession[];
+  readonly unreadable: readonly string[];
+}
+
+function stillThere(file: string): Effect.Effect<boolean, never, FileSystem.FileSystem> {
+  return Effect.flatMap(FileSystem.FileSystem, (fs) => Effect.orElseSucceed(fs.exists(file), Function.constFalse));
+}
+
+const registrationsFound: Effect.Effect<RegistrationsFound, AgentSessionStateFailure, AgentSessionStateNeeds> =
+  Effect.gen(function* findRegistrations() {
+    const [found, unreadable] = yield* filesBeside({ schema: RegistrationSchema, suffix: REGISTRATION_SUFFIX });
+    const left = yield* Effect.filter(unreadable, stillThere, { concurrency: 1 });
+    return { registered: Arr.map(found, ({ file, value }) => ({ file, registration: value })), unreadable: left };
+  });
+
+const registeredSessions: Effect.Effect<
+  readonly RegisteredSession[],
+  AgentSessionStateFailure,
+  AgentSessionStateNeeds
+> = Effect.map(registrationsFound, ({ registered }) => registered);
+
+function isReplacedBy(next: Registration) {
+  return ({ registration }: RegisteredSession): boolean =>
+    registration.agent === next.agent &&
+    registration.url === next.url &&
+    (registration.harness !== next.harness || registration.sessionId !== next.sessionId);
+}
+
+function forgetPriorRegistrations(
+  next: Registration,
+): Effect.Effect<void, AgentSessionStateFailure, AgentSessionStateNeeds> {
+  return Effect.gen(function* cleanDuplicateAgentRegistrations() {
+    const existing = yield* registeredSessions;
+    const stale = Arr.filter(existing, isReplacedBy(next));
+    yield* Effect.forEach(stale, ({ file }) => forgetRegistration(file), { concurrency: 1, discard: true });
+  });
 }
 
 function register({
@@ -86,6 +130,7 @@ function register({
     }
     const { identity, url } = stored.value;
     const registration = yield* registrationFor({ agent: identity, harness, sessionId, url, wake });
+    yield* forgetPriorRegistrations(registration);
     yield* saveRegistration({ file, registration });
     yield* file.beside(DROPPED_SUFFIX).remove;
     return registration;
@@ -93,9 +138,7 @@ function register({
 }
 
 function wakeOf(words: readonly string[]): Wake {
-  return {
-    command: Option.getOrElse(Option.liftPredicate(words, Arr.isReadonlyArrayNonEmpty), () => claudeCodeWakeCommand),
-  };
+  return { command: Option.liftPredicate(words, Arr.isReadonlyArrayNonEmpty) };
 }
 
 function registerHere(words: readonly string[]): Effect.Effect<Registration, CallFailure, AgentSessionStateNeeds> {
@@ -105,10 +148,6 @@ function registerHere(words: readonly string[]): Effect.Effect<Registration, Cal
       onSome: (found) => register({ file: found, place, wake: wakeOf(words) }),
     }),
   );
-}
-
-function forgetRegistration(file: AgentSessionStateFile): Effect.Effect<void, AgentSessionStateFailure> {
-  return Effect.andThen(file.beside(REGISTRATION_SUFFIX).remove, file.beside(RUNNER_SUFFIX).remove);
 }
 
 function notRegistered(agent: string): CallFailure {
@@ -145,28 +184,6 @@ function latestRegistration({ file, registration }: RegisteredSession): Effect.E
   const read = Effect.orElseSucceed(file.beside(REGISTRATION_SUFFIX).read(RegistrationSchema), Option.none);
   return Effect.map(read, Option.getOrElse(Function.constant(registration)));
 }
-
-interface RegistrationsFound {
-  readonly registered: readonly RegisteredSession[];
-  readonly unreadable: readonly string[];
-}
-
-function stillThere(file: string): Effect.Effect<boolean, never, FileSystem.FileSystem> {
-  return Effect.flatMap(FileSystem.FileSystem, (fs) => Effect.orElseSucceed(fs.exists(file), Function.constFalse));
-}
-
-const registrationsFound: Effect.Effect<RegistrationsFound, AgentSessionStateFailure, AgentSessionStateNeeds> =
-  Effect.gen(function* findRegistrations() {
-    const [found, unreadable] = yield* filesBeside({ schema: RegistrationSchema, suffix: REGISTRATION_SUFFIX });
-    const left = yield* Effect.filter(unreadable, stillThere, { concurrency: 1 });
-    return { registered: Arr.map(found, ({ file, value }) => ({ file, registration: value })), unreadable: left };
-  });
-
-const registeredSessions: Effect.Effect<
-  readonly RegisteredSession[],
-  AgentSessionStateFailure,
-  AgentSessionStateNeeds
-> = Effect.map(registrationsFound, ({ registered }) => registered);
 
 function unregister(
   agent: string,

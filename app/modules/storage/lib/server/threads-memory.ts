@@ -120,10 +120,15 @@ function reopening(parent: TopLevelMessage): Option.Option<TopLevelMessage> {
   );
 }
 
-function titling(titled: Titling): ParentChange {
+function titling(titled: Titling, ifEmpty: boolean): ParentChange {
   return (parent) =>
     Option.map(
-      Option.liftPredicate(parent, ({ title }) => title !== titled.title),
+      Option.liftPredicate(parent, ({ title }) => {
+        if (ifEmpty) {
+          return Predicate.isUndefined(title) || title === "";
+        }
+        return title !== titled.title;
+      }),
       (other) => ({ ...other, ...titled }),
     );
 }
@@ -242,7 +247,8 @@ function memoryThreads({ change, read }: ThreadsOn): ThreadsSection {
       read(({ messages }) => Option.getOrUndefined(Option.map(parentOf(messages, id), summaryOf))),
     listOpenThreads: (identity, page) => read((data) => openThreadsIn(data, identity, page)),
     reopenThread: (id, at) => change((data) => reopenAt(data, { at, id })),
-    setThreadTitle: (id, titled) => change(changedThread(id, titling(titled))),
+    setThreadTitle: (id, titled, titleOptions = {}) =>
+      change(changedThread(id, titling(titled, titleOptions.ifEmpty === true))),
   };
 }
 

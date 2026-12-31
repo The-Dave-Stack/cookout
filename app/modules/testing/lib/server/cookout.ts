@@ -78,6 +78,7 @@ export type TestCookoutOptions = {
   readonly streamsPerIdentity?: number;
   readonly triggers?: "receiver" | "scripted";
   readonly allowLocalTriggers?: false;
+  readonly requireAgentThreadTitle?: boolean;
   readonly updateCheck?: false;
   readonly boardInstalled?: true;
   readonly releaseTrack?: "latest" | "next";
@@ -91,6 +92,7 @@ type Setting =
   | "maxIdleExpiry"
   | "noTokenRequestsPerMinute"
   | "requestsPerMinute"
+  | "requireAgentThreadTitle"
   | "releaseTrack"
   | "streamsPerIdentity"
   | "updateCheck"
@@ -102,6 +104,7 @@ const settingNames: readonly (readonly [Setting, string])[] = [
   ["maxIdleExpiry", "COOKOUT_MAX_IDLE_EXPIRY"],
   ["noTokenRequestsPerMinute", "COOKOUT_NO_TOKEN_REQUESTS_PER_MINUTE"],
   ["requestsPerMinute", "COOKOUT_REQUESTS_PER_MINUTE"],
+  ["requireAgentThreadTitle", "COOKOUT_REQUIRE_AGENT_THREAD_TITLE"],
   ["releaseTrack", "COOKOUT_RELEASE_TRACK"],
   ["streamsPerIdentity", "COOKOUT_STREAMS_PER_IDENTITY"],
   ["updateCheck", "COOKOUT_UPDATE_CHECK"],

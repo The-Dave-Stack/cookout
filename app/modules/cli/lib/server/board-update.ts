@@ -3,11 +3,12 @@ import type { FileSystem, Path } from "effect";
 import { answersWith, databaseAt, forgotFailure, healthVersion, kept, targetOf } from "./board-update-steps.ts";
 import { dataFolder, databaseIn, installedBoard } from "./board-service.ts";
 import { failedUpdate, restarted } from "./board-rollback.ts";
+import { isForkVersion, isNewerVersion } from "../../../releases/index.ts";
 import type { CallFailure } from "./adapters/sdk.ts";
 import type { ChildProcessSpawner } from "effect/process";
 import type { Kept } from "./board-update-steps.ts";
+import { RunningVersion } from "../../../releases/server.ts";
 import type { Updating } from "./board-rollback.ts";
-import { isNewerVersion } from "../../../releases/index.ts";
 import { serviceOf } from "./user-service.ts";
 import { switchedTo } from "./npm-install.ts";
 
@@ -63,20 +64,43 @@ function runningAt(url: string): Effect.Effect<string, CallFailure> {
   );
 }
 
+function refuseIfFork(subject: string, version: string): Effect.Effect<void, CallFailure> {
+  if (!isForkVersion(version)) {
+    return Effect.void;
+  }
+  return Effect.fail(
+    notStarted(
+      `${subject} is a fork build (${version}) and must not overwrite or be overwritten from upstream npm; ` +
+        "update via the fork release tarball or container image instead",
+    ),
+  );
+}
+
+const refuseForkCli: Effect.Effect<void, CallFailure> = Effect.flatMap(RunningVersion, (version) =>
+  refuseIfFork("this CLI", version),
+);
+
+function runningBoardAt(url: string): Effect.Effect<string, CallFailure> {
+  return Effect.tap(runningAt(url), (running) => refuseIfFork("the running board", running));
+}
+
 function updateBoard({ db, port, version }: UpdateSettings): Effect.Effect<BoardUpdated, CallFailure, Needs> {
-  return Effect.gen(function* updateInPlace() {
-    const url = `http://127.0.0.1:${String(port)}`;
-    const folder = yield* boardFolder;
-    const file = yield* Option.match(db, { onNone: () => databaseIn(folder), onSome: Effect.succeed });
-    const running = yield* runningAt(url);
-    const target = yield* targetOf(version);
-    if (!isNewerVersion({ candidate: target, current: running })) {
-      return { updated: false, version: running };
-    }
-    const service = yield* serviceOf(installedBoard);
-    const database = yield* databaseAt(file);
-    return yield* installed({ database, folder, running, service, url, version: target });
-  });
+  return Effect.andThen(
+    refuseForkCli,
+    Effect.gen(function* updateInPlace() {
+      const url = `http://127.0.0.1:${String(port)}`;
+      const folder = yield* boardFolder;
+      const file = yield* Option.match(db, { onNone: () => databaseIn(folder), onSome: Effect.succeed });
+      const running = yield* runningBoardAt(url);
+      const target = yield* targetOf(version);
+      if (!isNewerVersion({ candidate: target, current: running })) {
+        return { updated: false, version: running };
+      }
+      const service = yield* serviceOf(installedBoard);
+      const database = yield* databaseAt(file);
+      return yield* installed({ database, folder, running, service, url, version: target });
+    }),
+  );
 }
 
 export { updateBoard };

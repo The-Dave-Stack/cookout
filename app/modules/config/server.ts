@@ -109,6 +109,7 @@ export const databaseUrl = Config.schema(Schema.Redacted(Schema.String.check(isD
  * `[::1]`, for the dev program and tests (mattpocock/cookout#378). Otherwise only `https` URLs are accepted.
  */
 export const allowLocalTriggers = Config.Boolean("COOKOUT_ALLOW_LOCAL_TRIGGERS").pipe(Config.withDefault(false));
+export { requireAgentThreadTitle } from "./lib/server/thread-title.ts";
 
 /**
  * `COOKOUT_FRAME_ANCESTORS`: the exact origins, space-separated, that may embed the board in a frame, such as a

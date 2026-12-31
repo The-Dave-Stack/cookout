@@ -151,3 +151,17 @@ it.effect("an Update press when the npm registry can't be read is refused and st
     expect({ refused, updates }).toMatchObject({ refused: { code: "update_not_started", status: 503 }, updates: [] });
   }).pipe(Effect.provide(installed)),
 );
+
+it.effect(
+  "on a fork build, an Update press is refused and starts nothing even when a newer upstream release exists",
+  () =>
+    Effect.gen(function* forkBoardUpdateRefused() {
+      const cookout = yield* TestCookout;
+      yield* cookout.registry.publish("latest", "0.31.0");
+      const refused = yield* refusal(() => cookout.client.updateBoard());
+      const updates = yield* cookout.registry.updatesStarted;
+
+      expect({ refused, updates }).toMatchObject({ refused: { code: "update_not_started", status: 503 }, updates: [] });
+      expect(refused.message).toContain("fork build (0.30.0-kraal.1)");
+    }).pipe(Effect.provide(testCookout({ boardInstalled: true, runningVersion: "0.30.0-kraal.1" }))),
+);

@@ -57,17 +57,37 @@ interface TitleChange {
   readonly caller: Identity;
   readonly id: MessageId;
   readonly title: string;
+  readonly ifEmpty?: boolean | undefined;
+}
+
+function unchangedThread(storage: Storage["Service"], id: MessageId): Effect.Effect<ThreadChange, StorageUnavailable> {
+  return Effect.map(storage.getThread(id), (thread) => {
+    if (Predicate.isUndefined(thread)) {
+      return thread;
+    }
+    return { changed: false, parent: thread.parent };
+  });
+}
+
+function titleOptions(ifEmpty: boolean | undefined): { readonly ifEmpty?: true } {
+  if (ifEmpty === true) {
+    return { ifEmpty: true };
+  }
+  return {};
 }
 
 function titleChange(
   storage: Storage["Service"],
-  { caller, id, title }: TitleChange,
+  { caller, id, ifEmpty, title }: TitleChange,
 ): Effect.Effect<ThreadChange, StorageUnavailable> {
   if (Str.isEmpty(title)) {
+    if (ifEmpty === true) {
+      return unchangedThread(storage, id);
+    }
     return storage.clearThreadTitle(id);
   }
   return Effect.flatMap(DateTime.now, (now) =>
-    storage.setThreadTitle(id, { title, titleSetAt: isoTimeOf(now), titleSetBy: caller.name }),
+    storage.setThreadTitle(id, { title, titleSetAt: isoTimeOf(now), titleSetBy: caller.name }, titleOptions(ifEmpty)),
   );
 }
 
@@ -106,8 +126,8 @@ function closedThreadsOn({ hub, storage }: ClosedThreadsOn): ClosedThreadsServic
         const change = yield* hub.changeThenPublish(storage.reopenThread(id, isoTimeOf(now)));
         return yield* answerFor(id)(change);
       }),
-    setThreadTitle: (caller, id, title) =>
-      Effect.flatMap(hub.changeThenPublish(titleChange(storage, { caller, id, title })), answerFor(id)),
+    setThreadTitle: (caller, id, change) =>
+      Effect.flatMap(hub.changeThenPublish(titleChange(storage, { caller, id, ...change })), answerFor(id)),
     threadChanged: hub.threadChanged,
   };
 }

@@ -5,13 +5,16 @@ import type { ChildProcessSpawner } from "effect/process";
 import { Flag } from "effect/cli";
 import type { RunnerLog } from "./runner-log.ts";
 import type { RunnerSocket } from "./runner-socket.ts";
+import type { WakeRunLock } from "./wake-run-lock.ts";
 import type { WakeRunMemory } from "./wake-run-memory.ts";
 import { runnerLog } from "./runner-log.ts";
 import { runnerSocketIn } from "./runner-socket.ts";
 import { stateFolderPath } from "./state-folder.ts";
+import { wakeRunLockOf } from "./wake-run-lock.ts";
 import { wakeRunMemoryOf } from "./wake-run-memory.ts";
 
 interface RunPlace {
+  readonly lock: WakeRunLock;
   readonly log: RunnerLog;
   readonly memory: WakeRunMemory;
   readonly socket: RunnerSocket;
@@ -31,10 +34,11 @@ const wakeRunMemoryFlag = Flag.String("wake-run-memory").pipe(
 function placeIn(cap: string) {
   return (stateFolder: string): Effect.Effect<RunPlace, never, PlaceNeeds> =>
     Effect.gen(function* openPlace() {
+      const lock = yield* wakeRunLockOf(stateFolder);
       const log = yield* runnerLog(stateFolder);
       const socket = yield* runnerSocketIn({ log, stateFolder });
       const memory = yield* wakeRunMemoryOf(cap);
-      return { log, memory, socket, stateFolder };
+      return { lock, log, memory, socket, stateFolder };
     });
 }
 

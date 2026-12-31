@@ -3,6 +3,7 @@ import type { CliResult, CommandLineNeeds, ServiceHost, ServiceHostOptions } fro
 import type { Duration, Scope } from "effect";
 import { commandLineServices, runCookout, serverAnswering, serviceHost } from "../../../testing/server.ts";
 import { expect, it } from "@effect/vitest";
+import { RunningVersion } from "../../../releases/server.ts";
 import { TestClock } from "effect/testing";
 
 type Env = Readonly<Record<string, string>>;
@@ -88,5 +89,19 @@ it.effect("the notice follows the Release track update --track set", () =>
     const result = yield* otherCommand(on, { registry });
 
     expect(noticesIn(result)).toStrictEqual([`cookout ${NEWER_NEXT} is available: run cookout update`]);
+  }).pipe(Effect.provide(commandLineServices)),
+);
+
+it.effect("a fork build never shows the upstream npm update-available notice", () =>
+  Effect.gen(function* noNoticeOnFork() {
+    const on = yield* serviceHost(linux);
+    const registry = yield* registryWith({ latest: NEWER });
+    const result = yield* runCookout({
+      args: ["channel", "list"],
+      env: { ...on.env, COOKOUT_URL: NOWHERE, NPM_CONFIG_REGISTRY: registry },
+      updateNotices: true,
+    }).pipe(Effect.provideService(RunningVersion, "0.30.0-kraal.1"));
+
+    expect(noticesIn(result)).toStrictEqual([]);
   }).pipe(Effect.provide(commandLineServices)),
 );

@@ -9,8 +9,14 @@ import type { ReleaseTrack, UpdateFailure } from "../presence/index.ts";
 
 const REPOSITORY = "https://github.com/mattpocock/cookout";
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?$/v;
+const FORK_VERSION = /^\d+\.\d+\.\d+-kraal\./v;
+const FORK_PREFIX = "kraal.";
+const FORK_PRERELEASE = /^kraal\.\d+(?:$|-)/v;
+const DECIMAL = 10;
 const SHA = /^[0-9a-f]{7,40}$/v;
 const EQUAL = 0;
+const GREATER = 1;
+const LESS = -1;
 const NO_PRERELEASE = "";
 
 interface ParsedVersion {
@@ -47,7 +53,31 @@ function releaseOrder(left: readonly number[], right: readonly number[]): number
   return differences.find((difference) => difference !== EQUAL) ?? EQUAL;
 }
 
+function forkRevision(prerelease: string): number | null {
+  if (!FORK_PRERELEASE.test(prerelease)) {
+    return null;
+  }
+  return Number.parseInt(prerelease.slice(FORK_PREFIX.length), DECIMAL);
+}
+
+function forkOrder(left: number | null, right: number | null): number | null {
+  if (left === null && right === null) {
+    return null;
+  }
+  if (left === null) {
+    return LESS;
+  }
+  if (right === null) {
+    return GREATER;
+  }
+  return Math.sign(left - right);
+}
+
 function prereleaseOrder(left: string, right: string): number {
+  const fork = forkOrder(forkRevision(left), forkRevision(right));
+  if (fork !== null) {
+    return fork;
+  }
   if (left === NO_PRERELEASE || right === NO_PRERELEASE) {
     return Math.sign(Number(left === NO_PRERELEASE) - Number(right === NO_PRERELEASE));
   }
@@ -78,8 +108,18 @@ export const postgresBackupWarning =
   "This board keeps its data in Postgres, which it can't back up: take your own backup of the database first.";
 
 /**
+ * Whether `version` is a fork build carrying a `-kraal.` tag (e.g. `0.30.0-kraal.1`).
+ * @param version - The version string to inspect.
+ * @returns True when `version` is a `-kraal.` fork build.
+ */
+export function isForkVersion(version: string): boolean {
+  return FORK_VERSION.test(version);
+}
+
+/**
  * Whether `candidate` is a newer version than `current`: the higher `major.minor.patch`, and for the same one, a
  * release above its snapshots and a later snapshot above an earlier one, as their prereleases start with their time.
+ * Fork builds (`-kraal.<N>`) rank above their upstream base release and compare numerically by `<N>`.
  * A version that isn't `major.minor.patch` is never newer, and nothing is newer than one.
  * @param versions - The version a Release track names, and the version that runs.
  * @param versions.candidate - The version a Release track names.

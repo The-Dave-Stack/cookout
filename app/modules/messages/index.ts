@@ -276,24 +276,25 @@ export const threadPath = "/v1/messages/:id/thread";
  */
 export const reactionPath = "/v1/messages/:id/reactions/:reaction";
 
-/** The codes the message routes refuse with: a missing message or reaction (404), a reply in another channel (400). */
-export const messageErrorCodes = ["message_not_found", "reply_in_other_channel", "reaction_not_found"] as const;
-
+/** The codes the message routes refuse with. */
+export const messageErrorCodes = [
+  "message_not_found",
+  "reply_in_other_channel",
+  "reaction_not_found",
+  "thread_title_required",
+] as const;
 /** The answer to closing or reopening a thread: its top-level message as it now stands. */
 export interface TopLevelMessageResponse {
   readonly message: TopLevelMessage;
 }
-
 /** `PUT` closes and `DELETE` reopens the thread holding the message; `PUT` on `titlePath` sets or clears its title. */
 export const closedPath = "/v1/messages/:id/closed";
 export const titlePath = "/v1/messages/:id/title";
-
 /** Open threads, stalest first by `lastActivityAt` (latest message or later reopen); `cursor` is null on the last page. */
 export interface ListOpenThreadsResponse {
   readonly threads: readonly { readonly message: TopLevelMessage; readonly lastActivityAt: IsoTime }[];
   readonly hasMore: boolean;
   readonly cursor: string | null;
 }
-
 /** An open thread: its top-level message and when anything last happened in it. */
 export type OpenThread = ListOpenThreadsResponse["threads"][number];

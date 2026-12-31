@@ -139,3 +139,35 @@ it("a long line in a plain-text code block wraps, and one in a ts block does not
 
   shown.close();
 });
+
+const FENCE = "```";
+const SHORTCODE_SAMPLE = [
+  "Ship it :rocket: :thumbsup: :+1: :fire: :check: :warning: :tada: :eyes: :100: :heart: :smile:",
+  "Emoticons :) :-) :D :-D :( :-( ;) ;-) :P :-P :O :-O <3 and (:D)!",
+  "Keep `inline :smile: :)` and https://example.com/:smile:/path and http://localhost:8080/:fire: and mailto:a@example.com",
+  "Keep localhost:8080 127.0.0.1:3000 example.com:443 10:30 23:59:59 12:00 foo:)bar a:b foo:bar:baz foo:smile:bar :not_a_real_emoji:",
+  `${FENCE}\nconst face = ":smile: :)";\n${FENCE}`,
+].join("\n\n");
+
+it("renders shortcode emojis and bounded ASCII emoticons while leaving code, URLs, host:port, timestamps and mid-word text untouched and storage lossless", {
+  timeout: 5000,
+}, async () => {
+  expect.hasAssertions();
+
+  const shown = await shownMessage("web-md-emoji", SHORTCODE_SAMPLE, "Ship it 🚀 👍 👍 🔥 ✅ ⚠️ 🎉 👀 💯 ❤️ 😄");
+  const listed = await adminClient().listMessages("web-md-emoji");
+
+  expect(shown.texts("p")).toStrictEqual([
+    "Ship it 🚀 👍 👍 🔥 ✅ ⚠️ 🎉 👀 💯 ❤️ 😄",
+    "Emoticons 🙂 🙂 😄 😄 🙁 🙁 😉 😉 😛 😛 😮 😮 ❤️ and (😄)!",
+    "Keep inline :smile: :) and https://example.com/:smile:/path and http://localhost:8080/:fire: and mailto:a@example.com",
+    "Keep localhost:8080 127.0.0.1:3000 example.com:443 10:30 23:59:59 12:00 foo:)bar a:b foo:bar:baz foo:smile:bar :not_a_real_emoji:",
+  ]);
+  expect([shown.texts("p code"), shown.texts("pre code")]).toStrictEqual([
+    ["inline :smile: :)"],
+    ['const face = ":smile: :)";\n'],
+  ]);
+  expect(listed.messages.map((message) => message.text)).toStrictEqual([SHORTCODE_SAMPLE]);
+
+  shown.close();
+});

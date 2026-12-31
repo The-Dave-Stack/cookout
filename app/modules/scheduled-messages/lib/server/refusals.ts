@@ -1,9 +1,11 @@
 import { Effect, Option } from "effect";
+import type { Identity } from "../../../identities/index.ts";
 import type { Refusal } from "../../../http/index.ts";
 import type { Refused } from "./timing.ts";
 import type { ScheduledMessageId } from "../../index.ts";
 import { echoed } from "../../../http/index.ts";
 import { isScheduledMessageId } from "../../index.ts";
+import { requireAgentThreadTitle } from "../../../config/server.ts";
 
 const BAD_REQUEST = 400;
 const NOT_FOUND = 404;
@@ -57,9 +59,31 @@ const creatorDeactivated: Refusal = {
   status: CONFLICT,
 };
 
+const scheduledThreadTitleRequired: Refusal = {
+  code: "thread_title_required",
+  message:
+    "Scheduled top-level agent messages require a thread title while COOKOUT_REQUIRE_AGENT_THREAD_TITLE is enabled; pass --title on a direct post instead.",
+  status: BAD_REQUEST,
+};
+
+function refuseUntitledAgentSchedule(caller: Identity): Effect.Effect<void, Refusal> {
+  return Effect.flatMap(Effect.orDie(requireAgentThreadTitle), (required) => {
+    if (required && caller.kind === "agent") {
+      return Effect.fail(scheduledThreadTitleRequired);
+    }
+    return Effect.void;
+  });
+}
+
 function scheduledMessageIdOf(raw: string): Effect.Effect<ScheduledMessageId, Refusal> {
   const id = Option.liftPredicate(Number(raw), isScheduledMessageId);
   return Effect.mapError(Effect.fromOption(id), () => scheduledMessageNotFound(raw));
 }
 
-export { creatorDeactivated, scheduledMessageIdOf, scheduledMessageNotFound, timingRefusal };
+export {
+  creatorDeactivated,
+  refuseUntitledAgentSchedule,
+  scheduledMessageIdOf,
+  scheduledMessageNotFound,
+  timingRefusal,
+};

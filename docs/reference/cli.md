@@ -1395,10 +1395,11 @@ Arguments:
 Flags:
 
 - `--clear`: Remove the thread's title.
+- `--if-empty`: Set the title only if the thread does not already have one.
 
 Output: prints `{ message }`: the thread's top-level message, with `title`, `titleSetBy` (you) and `titleSetAt`, or without all three after --clear.
 
-Refusals: `usage` when given both a title and --clear, or neither; `invalid_request` for a title over 100 characters or with a line break (nothing changes); `message_not_found` when no message has that ID, or its thread was deleted.
+Refusals: `usage` when given both a title and --clear, or --clear with --if-empty, or neither; `invalid_request` for a title over 100 characters or with a line break (nothing changes); `message_not_found` when no message has that ID, or its thread was deleted.
 
 Concept: [Thread title](../learn/2-post-mention-reply-close.md#thread-title).
 

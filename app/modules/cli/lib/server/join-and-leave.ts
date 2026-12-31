@@ -157,18 +157,19 @@ function issueAndKeep(
   joining: Joining,
   { file, url }: { readonly file: AgentSessionStateFile; readonly url: string },
 ): Effect.Effect<JoinAnswer, CallFailure, AgentSessionStateNeeds> {
-  return Effect.gen(function* joinAs() {
-    const stored = yield* file.read;
-    if (Option.isSome(stored)) {
-      return yield* Effect.fail(alreadyJoined(stored.value.identity));
-    }
-    const {
-      issued: { agentSessionToken, ...answer },
-      source,
-    } = yield* joining.issue;
-    yield* file.write({ ...answer, agentSessionToken, ...joinedBy(source), url });
-    return { ...answer, source };
-  });
+  return file.withJoinLock(
+    Effect.gen(function* joinAs() {
+      const stored = yield* file.read;
+      if (Option.isSome(stored)) {
+        return yield* Effect.fail(alreadyJoined(stored.value.identity));
+      }
+      const { issued, source } = yield* joining.issue;
+      const { agentSessionToken, ...answer } = issued;
+      yield* file.write({ ...answer, agentSessionToken, ...joinedBy(source), url });
+      return { ...answer, source };
+    }),
+    () => ({ code: "already_joined", message: "Another join is already in progress for this harness session." }),
+  );
 }
 
 const wakeUsage: CallFailure = {

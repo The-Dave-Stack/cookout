@@ -1,6 +1,11 @@
 import { Array as Arr, Effect, Equivalence, String as Str } from "effect";
+import {
+  CLAUDE_CODE_HARNESS,
+  SESSION_ID_PLACEHOLDER,
+  claudeCodeWakeCommand,
+  oldClaudeCodeWakeCommand,
+} from "./default-wake-command.ts";
 import type { RegisteredSession, Registration } from "./registrations.ts";
-import { SESSION_ID_PLACEHOLDER, claudeCodeWakeCommand, oldClaudeCodeWakeCommand } from "./default-wake-command.ts";
 import type { AgentSessionStateFailure } from "./agent-session-state.ts";
 import type { RunnerLog } from "./runner-log.ts";
 import { printErrorLine } from "./output.ts";
@@ -41,7 +46,7 @@ function saySwitched(log: RunnerLog, { agent, directory }: Registration): Effect
 function switchOldDefault(log: RunnerLog) {
   return (found: RegisteredSession): Effect.Effect<RegisteredSession, AgentSessionStateFailure> => {
     const { file, registration } = found;
-    if (runs(registration, claudeCodeWakeCommand)) {
+    if (registration.harness !== CLAUDE_CODE_HARNESS || runs(registration, claudeCodeWakeCommand)) {
       return Effect.succeed(found);
     }
     if (!runs(registration, oldClaudeCodeWakeCommand)) {
