@@ -13,7 +13,9 @@ interface Presences extends Owner {
   readonly adminSession: string;
   readonly dropped: string;
   readonly droppedToken: string;
+  readonly clip: Uint8Array;
   readonly image: Uint8Array;
+  readonly tone: Uint8Array;
 }
 
 const WAKING_AGENT = "release-bot";
@@ -58,4 +60,4 @@ export async function setScreenPresences(presences: Presences): Promise<void> {
 export { attachScreenFiles } from "./screen-attachments.ts";
 export { shootScreen } from "./screen-shoot.ts";
 export { titleScreenThread } from "./screen-title.ts";
-export { withSections } from "./screen-sections.ts";
+export { dragOnScreen, withSections } from "./screen-sections.ts";

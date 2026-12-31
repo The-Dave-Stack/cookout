@@ -15,6 +15,8 @@ interface Screen {
   readonly attach?: "pending" | "refused";
   readonly focus?: string;
   readonly press?: string;
+  readonly drag?: string;
+  readonly dragOver?: string;
   readonly text: string;
   readonly narrow?: boolean;
   readonly admin?: boolean;
@@ -22,7 +24,7 @@ interface Screen {
   readonly noPresence?: boolean;
   readonly daysLater?: number;
   readonly history?: "more" | "loading";
-  readonly sections?: boolean;
+  readonly sections?: "collapsed" | "expanded";
 }
 
 const NUDGE_TEXT = "Quiet for 3 days: close it, or follow up?";
@@ -68,6 +70,7 @@ const SCREENS: readonly Screen[] = [
   },
   { hash: "#/channels/design", name: "attachments", text: "The view from the office, and my notes." },
   { click: "hills.png", hash: "#/channels/design", name: "attachment-full", text: "1.2 KB" },
+  { hash: "#/channels/design", name: "attachment-media", text: "The new sign-in, and the chime it plays." },
   { attach: "pending", hash: "#/channels/design", name: "composer-files", text: "notes.txt" },
   { attach: "refused", hash: "#/channels/design", name: "composer-refusal", text: "Couldn't attach dump.bin" },
   {
