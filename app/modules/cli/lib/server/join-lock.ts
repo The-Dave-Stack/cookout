@@ -29,23 +29,14 @@ const START = 0;
 
 function parseLockPid(text: string): Option.Option<number> {
   const parsed = Math.trunc(Number(Str.trim(text)));
-  if (Number.isInteger(parsed) && parsed >= MIN_PID) {
-    return Option.some(parsed);
-  }
-  return Option.none();
+  return Option.liftPredicate(parsed, (value) => Number.isInteger(value) && value >= MIN_PID);
 }
 
 function lockHolderAlive(fs: FileSystem.FileSystem, lockFile: string): Effect.Effect<boolean> {
   return Effect.gen(function* checkJoinLockOwner() {
     const text = yield* Effect.option(fs.readFileString(lockFile));
-    if (Option.isNone(text)) {
-      return false;
-    }
-    const pid = parseLockPid(text.value);
-    if (Option.isNone(pid)) {
-      return false;
-    }
-    return yield* isAlive(pid.value);
+    const pid = Option.flatMap(text, parseLockPid);
+    return yield* Option.match(pid, { onNone: () => Effect.succeed(false), onSome: isAlive });
   });
 }
 
@@ -63,10 +54,8 @@ function acquireJoinLock(fs: FileSystem.FileSystem, lockFile: string): Effect.Ef
       return Option.none();
     }
     yield* Effect.ignore(fs.remove(lockFile, { force: true }));
-    if (yield* tryCreateLock(fs, lockFile)) {
-      return Option.some(lockFile);
-    }
-    return Option.none();
+    const retried = yield* tryCreateLock(fs, lockFile);
+    return Option.liftPredicate(lockFile, () => retried);
   });
 }
 

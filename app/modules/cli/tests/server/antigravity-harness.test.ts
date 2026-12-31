@@ -203,21 +203,33 @@ it.effect("duplicate join is prevented for an active session and force-rejoin re
   }).pipe(Effect.provide([testCookout(), commandLineServices])),
 );
 
-it.effect("a live join lock refuses concurrent join, while a stale join lock from a dead PID is cleared", () =>
-  Effect.gen(function* joinLockGuard() {
+function joinWithPresetLock(
+  lockFile: string,
+  content: string,
+  env: Env,
+): Effect.Effect<CliResult, never, CommandLineNeeds> {
+  return Effect.gen(function* writeLockAndJoin() {
     const fs = yield* FileSystem.FileSystem;
+    yield* Effect.orDie(fs.writeFileString(lockFile, content, { mode: PRIVATE_FILE }));
+    return yield* runCookout({ args: ["join", "--as", BRIGID], env });
+  });
+}
+
+it.effect("a live join lock refuses concurrent join, while stale or corrupt join locks are cleared", () =>
+  Effect.gen(function* joinLockGuard() {
     const on = yield* wakeBoard;
     const { env } = yield* joinAgyWake({ on, root: "conv-lock" });
     const lockFile = yield* joinLockPathIn(on.folder);
     yield* runCookout({ args: ["leave"], env });
-    yield* Effect.orDie(fs.writeFileString(lockFile, `${String(process.pid)}\n`, { mode: PRIVATE_FILE }));
-    const blocked = yield* runCookout({ args: ["join", "--as", BRIGID], env });
-    yield* Effect.orDie(fs.writeFileString(lockFile, `${String(DEAD_PID)}\n`, { mode: PRIVATE_FILE }));
-    const recovered = yield* runCookout({ args: ["join", "--as", BRIGID], env });
+    const blocked = yield* joinWithPresetLock(lockFile, `${String(process.pid)}\n`, env);
+    const recoveredDead = yield* joinWithPresetLock(lockFile, `${String(DEAD_PID)}\n`, env);
+    yield* runCookout({ args: ["leave"], env });
+    const recoveredCorrupt = yield* joinWithPresetLock(lockFile, "not-a-pid\n", env);
 
-    expect({ blocked, recovered }).toMatchObject({
+    expect({ blocked, recoveredCorrupt, recoveredDead }).toMatchObject({
       blocked: { exitCode: EXIT_FAILURE, stderrJson: { error: { code: "already_joined" } } },
-      recovered: { exitCode: EXIT_SUCCESS, stdoutJson: { identity: BRIGID } },
+      recoveredCorrupt: { exitCode: EXIT_SUCCESS, stdoutJson: { identity: BRIGID } },
+      recoveredDead: { exitCode: EXIT_SUCCESS, stdoutJson: { identity: BRIGID } },
     });
   }).pipe(Effect.provide([testCookout(), commandLineServices])),
 );

@@ -11,6 +11,7 @@ import {
   runCookout,
   runnerEventsIn,
   startRunner,
+  stubFlockIn,
   testCookout,
   untilRunnerEvents,
   wakeBoard,
@@ -25,6 +26,8 @@ type Needs = CommandLineNeeds | TestCookout | Scope.Scope;
 const EXIT_SUCCESS = 0;
 const LOCK_CONFLICT = 75;
 const TWO = 2;
+const EXECUTABLE = 0o755;
+const NOT_EXECUTABLE = 0o644;
 const BRIGID = "brigid";
 
 function joinAgyWithFakeWake(on: WakeBoard, root: string): Effect.Effect<string, never, Needs> {
@@ -126,4 +129,23 @@ it.effect("antigravity wake runs strip SSH_CONNECTION, SSH_CLIENT, and SSH_TTY f
       }),
     ).toBe(true);
   }).pipe(Effect.provide([testCookout(), commandLineServices])),
+);
+
+it.effect.each([
+  { how: "exits non-zero during probe", mode: EXECUTABLE, name: "flock-fail", script: "#!/bin/sh\nexit 1\n" },
+  { how: "is not executable", mode: NOT_EXECUTABLE, name: "flock-noexec", script: "#!/bin/sh\nexit 0\n" },
+])(
+  "when flock on PATH $how, the runner falls back safely and still executes wake runs",
+  ({ mode, name, script }: { readonly mode: number; readonly name: string; readonly script: string }) =>
+    Effect.gen(function* brokenFlockFallback() {
+      const on = yield* wakeBoard;
+      yield* joinAgyWithFakeWake(on, `conv-${name}`);
+      const bin = yield* stubFlockIn({ folder: on.folder, mode, name, script });
+      const runner = yield* startRunner({ COOKOUT_STATE_DIR: on.folder, PATH: bin });
+      yield* mention({ ada: on.ada, text: "@brigid still wakes" });
+      const events = yield* untilRunnerEvents({ agent: BRIGID, on, type: "exit" });
+      yield* runner.stop;
+
+      expect(eventsOfKind({ agent: BRIGID, type: "exit" })(events)).toMatchObject([{ exitCode: EXIT_SUCCESS }]);
+    }).pipe(Effect.provide([testCookout(), commandLineServices])),
 );
