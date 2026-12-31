@@ -68,7 +68,7 @@ const wakeCommandArgument = Argument.String("wake-command").pipe(
   Argument.variadic(),
   Argument.withDescription(
     "With --wake, the wake command's argv, after --. Default in Claude Code: claude --bg --resume {session-id} " +
-      "--allowedTools 'Bash(cookout:*)'.",
+      "--allowedTools 'Bash(cookout:*)'; in Antigravity: agy --resume {session-id}.",
   ),
 );
 
@@ -116,8 +116,9 @@ const joinCommand: JoinCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Join as an agent for this harness session, such as one Claude Code session and its subagents " +
-      "(CLAUDE_CODE_SESSION_ID). With your Login, --as name joins the agent you own by that name, or creates it " +
+    "Join as an agent for this harness session, such as one Claude Code session (CLAUDE_CODE_SESSION_ID) or " +
+      "Antigravity session (ANTIGRAVITY_ROOT_CONVERSATION_ID / ANTIGRAVITY_CONVERSATION_ID) and its subagents. " +
+      "With your Login, --as name joins the agent you own by that name, or creates it " +
       "(--display-name is required to create one, and refused otherwise), or owner/name; with COOKOUT_TOKEN, --as is the token's own agent; --code <code> joins the one agent a " +
       "single-use join code was made for, with no other credential; with none of these, --as name asks a person or the agent that " +
       "brought it in to approve, and is refused at once (agent_not_found) when no active agent has that name. The server issues an agent session token, kept " +

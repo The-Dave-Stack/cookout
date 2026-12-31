@@ -33,6 +33,14 @@ function isSet(value: string | undefined): boolean {
 
 const harnesses: readonly HarnessMarkers[] = [
   {
+    isRunning: (env) =>
+      env["ANTIGRAVITY_AGENT"] === "1" ||
+      isSet(env["ANTIGRAVITY_ROOT_CONVERSATION_ID"]) ||
+      isSet(env["ANTIGRAVITY_CONVERSATION_ID"]),
+    sessionVariables: ["ANTIGRAVITY_ROOT_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID"],
+    tool: "antigravity",
+  },
+  {
     isRunning: (env) => env["CLAUDECODE"] === "1",
     sessionVariables: ["CLAUDE_CODE_SESSION_ID"],
     tool: "claude-code",
@@ -48,7 +56,7 @@ const harnesses: readonly HarnessMarkers[] = [
   { isRunning: (env) => env["OPENCODE"] === "1", sessionVariables: [], tool: "opencode" },
 ];
 
-const knownAiHarness = /^(?<tool>claude-code|opencode)(?:_.*)?$/u;
+const knownAiHarness = /^(?<tool>antigravity|claude-code|opencode)(?:_.*)?$/u;
 const disallowedInToolName = /[^a-z0-9-]+/gu;
 const longerThanToolName = /^(?<kept>[a-z0-9-]{40}).+$/u;
 const UNKNOWN_TOOL = "unknown";
@@ -112,6 +120,9 @@ function tokenIn(env: Environment, inHarness: boolean): string {
 
 /** Every variable `harnessIn` reads, for a reader of the environment that must name what it reads (the CLI). */
 export const harnessVariables: readonly string[] = [
+  "ANTIGRAVITY_AGENT",
+  "ANTIGRAVITY_ROOT_CONVERSATION_ID",
+  "ANTIGRAVITY_CONVERSATION_ID",
   "CLAUDECODE",
   "CODEX_THREAD_ID",
   "CODEX_CI",
@@ -125,10 +136,12 @@ export const harnessVariables: readonly string[] = [
 ];
 
 /**
- * The harness `env` shows runs the process, such as `claude-code` (Claude Code sets `CLAUDECODE=1` and
- * `AI_AGENT`), `codex`, `cursor`, `gemini-cli`, `cline` or `opencode`, or, with only `AI_AGENT` set, the tool its value
- * names: `claude-code` for `claude-code_<version>_agent`, `opencode`, or else the value lowercased, with each run of
- * other characters made `-` and cut to 40 characters (`unknown` if nothing is left), unless `COOKOUT_ALLOW_HUMAN=1` says a human's token is meant to be used from it. A guard against
+ * The harness `env` shows runs the process, such as `antigravity` (`ANTIGRAVITY_AGENT=1`,
+ * `ANTIGRAVITY_ROOT_CONVERSATION_ID` or `ANTIGRAVITY_CONVERSATION_ID`), `claude-code` (Claude Code sets
+ * `CLAUDECODE=1` and `AI_AGENT`), `codex`, `cursor`, `gemini-cli`, `cline` or `opencode`, or, with only `AI_AGENT`
+ * set, the tool its value names: `antigravity`, `claude-code` for `claude-code_<version>_agent`, `opencode`, or else
+ * the value lowercased, with each run of other characters made `-` and cut to 40 characters (`unknown` if nothing is
+ * left), unless `COOKOUT_ALLOW_HUMAN=1` says a human's token is meant to be used from it. A guard against
  * accidents, not a security boundary (ADR 0038).
  * @param env Where the markers are read from.
  * @returns The tool's name, if one is found and not overridden.
@@ -146,8 +159,8 @@ export function harnessIn(env: Environment): { readonly harness?: string } {
 }
 
 /**
- * The ID a harness gives its session, such as Claude Code's `CLAUDE_CODE_SESSION_ID`, which its subagents share.
- * Only Claude Code gives one today, so only a Claude Code session can join.
+ * The ID a harness gives its session, such as Antigravity's `ANTIGRAVITY_ROOT_CONVERSATION_ID` (falling back to
+ * `ANTIGRAVITY_CONVERSATION_ID`) or Claude Code's `CLAUDE_CODE_SESSION_ID`, which subagents share.
  */
 export type HarnessSessionId = string & { readonly [brand]: "HarnessSessionId" };
 
@@ -159,8 +172,9 @@ export interface HarnessSession {
 
 /**
  * The harness session `env` shows runs the process, whatever `COOKOUT_ALLOW_HUMAN` says: the tool `harnessIn`
- * names, and the session ID from the tool's own variable (`CLAUDE_CODE_SESSION_ID` for Claude Code, whose subagents
- * share their parent's), which `cookout join` keys its agent session by (mattpocock/cookout#116).
+ * names, and the session ID from the tool's own variable (`ANTIGRAVITY_ROOT_CONVERSATION_ID` /
+ * `ANTIGRAVITY_CONVERSATION_ID` for Antigravity; `CLAUDE_CODE_SESSION_ID` for Claude Code), which `cookout join` keys
+ * its agent session by.
  * @param env Where the markers are read from.
  * @returns The tool and its session ID, or nothing outside a harness.
  */

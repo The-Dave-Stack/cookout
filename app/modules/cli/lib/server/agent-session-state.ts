@@ -1,12 +1,12 @@
 import { AGENT_SESSIONS, checkFolder, failure, stateFolder } from "./state-folder.ts";
 import { Array as Arr, Effect, FileSystem, Function, Option, Order, Path, Random, Schema, String as Str } from "effect";
-import type { IdentityName, Token } from "../../../identities/index.ts";
 import { identityNamePattern, isIdentityName, isToken, tokenPattern } from "../../../identities/index.ts";
 import type { HarnessSessionId } from "../../../config/index.ts";
-import type { IsoTime } from "../../../time/index.ts";
 import { IsoTimeSchema } from "../../../time/server.ts";
+import type { JoinLocker } from "./join-lock.ts";
 import { Secrets } from "../../../secrets/server.ts";
 import { fileBeside } from "./file-beside.ts";
+import { withJoinLockAt } from "./join-lock.ts";
 
 interface AgentSessionStateFailure {
   readonly code: "cli_error" | "agent_session_state_damaged" | "agent_session_state_unsafe" | "state_folder_missing";
@@ -18,10 +18,11 @@ type Needs = FileSystem.FileSystem | Path.Path | Secrets;
 type Codec<Value> = Schema.ConstraintCodec<Value, unknown>;
 
 interface AgentSessionStateFile {
-  readonly read: Effect.Effect<Option.Option<AgentSessionState>, AgentSessionStateFailure>;
-  readonly write: (state: AgentSessionState) => Effect.Effect<void, AgentSessionStateFailure>;
   readonly beside: (suffix: string) => BesideFile;
+  readonly read: Effect.Effect<Option.Option<AgentSessionState>, AgentSessionStateFailure>;
   readonly remove: Effect.Effect<void, AgentSessionStateFailure>;
+  readonly withJoinLock: JoinLocker<AgentSessionStateFailure>;
+  readonly write: (state: AgentSessionState) => Effect.Effect<void, AgentSessionStateFailure>;
 }
 
 interface BesideFile {
@@ -69,14 +70,7 @@ const AgentSessionStateSchema = Schema.Struct({
   url: Schema.String,
 });
 
-interface AgentSessionState {
-  readonly agentSessionToken: Token;
-  readonly expiresAt: IsoTime;
-  readonly identity: IdentityName;
-  readonly issuedAt: IsoTime;
-  readonly joinedBy?: typeof AGENT_JOIN_REQUEST;
-  readonly url: string;
-}
+type AgentSessionState = typeof AgentSessionStateSchema.Type;
 
 const decodeAgentSessionState = Schema.decodeEffect(Schema.fromJsonString(AgentSessionStateSchema));
 const encodeAgentSessionState = Schema.encodeEffect(Schema.fromJsonString(AgentSessionStateSchema, { space: PRETTY }));
@@ -146,24 +140,29 @@ function withoutSuffix(file: string, suffix: string): string {
   return Str.slice(KEY_START, -suffix.length)(file);
 }
 
+function readJsonBeside(file: string, readText: Effect.Effect<Option.Option<string>, AgentSessionStateFailure>) {
+  return <Value>(schema: Codec<Value>): Effect.Effect<Option.Option<Value>, AgentSessionStateFailure> => {
+    const decode = Schema.decodeEffect(Schema.fromJsonString(schema));
+    return Effect.flatMap(
+      readText,
+      Option.match({
+        onNone: () => Effect.succeedNone,
+        onSome: (text) =>
+          Effect.mapBoth(decode(text), { onFailure: Function.constant(damaged(file)), onSuccess: Option.some }),
+      }),
+    );
+  };
+}
+
 function besideAt(location: AgentSessionStateLocation): (suffix: string) => BesideFile {
   return (suffix) => {
     const file = `${withoutSuffix(location.file, STATE_SUFFIX)}${suffix}`;
     const plain = fileBeside({ file, folder: location.folder, fs: location.fs });
-    function read<Value>(
-      schema: Schema.ConstraintCodec<Value, unknown>,
-    ): Effect.Effect<Option.Option<Value>, AgentSessionStateFailure> {
-      const decode = Schema.decodeEffect(Schema.fromJsonString(schema));
-      return Effect.flatMap(
-        plain.readText,
-        Option.match({
-          onNone: () => Effect.succeedNone,
-          onSome: (text) =>
-            Effect.mapBoth(decode(text), { onFailure: Function.constant(damaged(file)), onSuccess: Option.some }),
-        }),
-      );
-    }
-    return { ...plain, read, write: (text) => writePrivately(location, { file, text }) };
+    return {
+      ...plain,
+      read: readJsonBeside(file, plain.readText),
+      write: (text) => writePrivately(location, { file, text }),
+    };
   };
 }
 
@@ -191,6 +190,7 @@ function fileAt(location: AgentSessionStateLocation): AgentSessionStateFile {
     beside: besideAt(location),
     read: readFrom(location),
     remove: Effect.mapError(location.fs.remove(location.file, { force: true }), failure),
+    withJoinLock: withJoinLockAt(location),
     write: writeTo(location),
   };
 }
@@ -200,9 +200,7 @@ const noFolderToWriteIn: Effect.Effect<never, AgentSessionStateFailure> = Effect
   message: "Set HOME, XDG_STATE_HOME or COOKOUT_STATE_DIR so join has a folder to keep its agent session token in.",
 });
 
-function refuseWrite(): Effect.Effect<never, AgentSessionStateFailure> {
-  return noFolderToWriteIn;
-}
+const refuseWrite = Function.constant(noFolderToWriteIn);
 
 const nothingBeside: BesideFile = {
   exists: Effect.succeed(false),
@@ -216,6 +214,7 @@ const noStateFolder: AgentSessionStateFile = {
   beside: Function.constant(nothingBeside),
   read: Effect.succeedNone,
   remove: Effect.void,
+  withJoinLock: Function.identity,
   write: refuseWrite,
 };
 
@@ -260,7 +259,7 @@ function filesBeside<Value>({
   schema,
   suffix,
 }: {
-  readonly schema: Schema.ConstraintCodec<Value, unknown>;
+  readonly schema: Codec<Value>;
   readonly suffix: string;
 }): Effect.Effect<FilesFound<Value>, AgentSessionStateFailure, Needs> {
   return Effect.gen(function* findFilesBeside() {
@@ -290,11 +289,11 @@ function stateJsonLines<Value>(schema: Codec<Value>): (text: string) => Effect.E
 
 export {
   type AgentSessionState,
-  filesBeside,
-  stateJson,
-  stateJsonLines,
   type AgentSessionStateFailure,
   type AgentSessionStateFile,
   type Needs as AgentSessionStateNeeds,
   agentSessionStateFile,
+  filesBeside,
+  stateJson,
+  stateJsonLines,
 };

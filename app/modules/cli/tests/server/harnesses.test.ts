@@ -61,6 +61,9 @@ it.effect("from Claude Code, cookout posts with an agent's token and the message
 );
 
 const otherTools = [
+  { markers: { ANTIGRAVITY_AGENT: "1" }, tool: "antigravity" },
+  { markers: { ANTIGRAVITY_ROOT_CONVERSATION_ID: "root-conv-1" }, tool: "antigravity" },
+  { markers: { ANTIGRAVITY_CONVERSATION_ID: "conv-1" }, tool: "antigravity" },
   { markers: { CODEX_THREAD_ID: "019a-thread" }, tool: "codex" },
   { markers: { CURSOR_AGENT: "1" }, tool: "cursor" },
   { markers: { GEMINI_CLI: "1" }, tool: "gemini-cli" },

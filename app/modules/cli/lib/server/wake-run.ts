@@ -59,12 +59,23 @@ function errorOf(problem: Option.Option<string>): { readonly error?: CallFailure
   });
 }
 
+function isBusyExit(
+  { capped, exitCode, output, problem }: Ended,
+  { place, refusedAsBusy }: Pick<Woken, "place" | "refusedAsBusy">,
+): boolean {
+  if (exitCode === SUCCESS || capped || Option.isSome(problem)) {
+    return false;
+  }
+  return place.lock.isConflict(exitCode) || refusedAsBusy(output);
+}
+
 function exited(woke: Woke, { place, refusedAsBusy, settle }: Woken) {
   const { agent, messages } = woke;
-  return ({ capped, exitCode, output, problem }: Ended): Effect.Effect<void> =>
+  return (ended: Ended): Effect.Effect<void> =>
     Effect.gen(function* recordExit() {
+      const { capped, exitCode, problem } = ended;
       const failed = exitCode !== SUCCESS;
-      const busy = failed && !capped && Option.isNone(problem) && refusedAsBusy(output);
+      const busy = isBusyExit(ended, { place, refusedAsBusy });
       const reason = reasonOf({ busy, capped });
       const memoryCap = Option.filter(place.memory.cap, () => capped);
       yield* place.log.record(agent, { exitCode, messages, ...reason, ...errorOf(problem), type: "exit" });

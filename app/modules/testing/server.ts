@@ -198,6 +198,7 @@ export {
   writeAgentSessionStates,
 } from "./lib/server/agent-sessions.ts";
 export { callId, secretsTest } from "./lib/server/secrets.ts";
+export { flockBinIn, holdFlock, stubFlockIn } from "./lib/server/flock-holder.ts";
 export {
   otherSecretsCipher,
   otherSecretsKey,
