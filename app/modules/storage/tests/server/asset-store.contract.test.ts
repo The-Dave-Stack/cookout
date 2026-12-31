@@ -1,12 +1,12 @@
 import { Array as Arr, Effect, FileSystem, Layer, Option, Order, Redacted, Stream } from "effect";
 import { AssetStore, diskAssetStore, s3AssetStore } from "../../../storage/server.ts";
+import type { ByteRange, StorageUnavailable } from "../../../storage/server.ts";
 import { HttpServer, HttpServerResponse } from "effect/http";
 import { assetStoreLayers, freshDatabasePath, freshS3Bucket } from "../../../testing/server.ts";
 import { expect, it } from "@effect/vitest";
 import { nodeHttpServer, serverUrl } from "../../../http/server.ts";
 import type { AttachmentId } from "../../../attachments/index.ts";
 import type { Scope } from "effect";
-import type { StorageUnavailable } from "../../../storage/server.ts";
 import { isAttachmentId } from "../../../attachments/index.ts";
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { secretsLive } from "../../../secrets/server.ts";
@@ -14,6 +14,9 @@ import { secretsLive } from "../../../secrets/server.ts";
 const NOTES_SIZE = 5;
 const BYTE = 9;
 const LARGE_SIZE = 300_000;
+const LARGE_LAST = 299_999;
+const AFTER = 1;
+const OPENING = { first: 0, last: 1 } as const;
 const OVER_ONE_PAGE = 1001;
 const PATTERN = 251;
 const UNREACHABLE = "http://127.0.0.1:1";
@@ -28,10 +31,10 @@ const NOTES = attachmentId("notes-id");
 const LARGE = attachmentId("large-id");
 const MISSING = attachmentId("missing-id");
 
-function readWhole(id: AttachmentId): Effect.Effect<Uint8Array, StorageUnavailable, AssetStore> {
+function readWhole(id: AttachmentId, range?: ByteRange): Effect.Effect<Uint8Array, StorageUnavailable, AssetStore> {
   return Effect.gen(function* readAll() {
     const assets = yield* AssetStore;
-    const chunks = yield* Stream.runCollect(assets.read(id));
+    const chunks = yield* Stream.runCollect(assets.read(id, range));
     return Uint8Array.from(Arr.flatMap(chunks, (chunk) => [...chunk]));
   });
 }
@@ -68,6 +71,27 @@ it.effect.each(assetStoreLayers)(
         _tag: "StorageUnavailable",
         message: `The asset store holds no bytes for asset ${MISSING}.`,
       });
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(assetStoreLayers)(
+  "asset store ($adapter): a range of an asset reads back only its bytes, at the start, in the middle and at the end",
+  ({ layer }) =>
+    Effect.gen(function* readsRanges() {
+      const assets = yield* AssetStore;
+      const bytes = Uint8Array.from(Arr.makeBy(LARGE_SIZE, (index) => index % PATTERN));
+      yield* assets.put(LARGE, bytes);
+      const ranges: readonly ByteRange[] = [
+        OPENING,
+        { first: 70_000, last: 199_999 },
+        { first: LARGE_LAST, last: LARGE_LAST },
+        { first: 0, last: LARGE_LAST },
+      ];
+      const read = yield* Effect.forEach(ranges, (range) => readWhole(LARGE, range), { concurrency: 1 });
+      const missing = yield* Effect.flip(readWhole(MISSING, OPENING));
+
+      expect(read).toStrictEqual(Arr.map(ranges, ({ first, last }) => bytes.slice(first, last + AFTER)));
+      expect(missing).toMatchObject({ message: `The asset store holds no bytes for asset ${MISSING}.` });
     }).pipe(Effect.provide(layer)),
 );
 
@@ -149,6 +173,15 @@ it.effect("asset store (s3): an answer that isn't a list of objects is never rea
     expect(failed).toMatchObject({
       message: "The asset store's S3 bucket answered a request to list its objects with something else.",
     });
+  }).pipe(Effect.scoped),
+);
+
+it.effect("asset store (s3): a bucket that ignores a range fails the read rather than pass off the whole asset", () =>
+  Effect.gen(function* ignoresRange() {
+    const assets = yield* answering("the whole asset");
+    const failed = yield* Effect.flip(Stream.runCollect(assets.read(NOTES, OPENING)));
+
+    expect(failed.message).toBe(`The asset store's S3 bucket answered 200 to GET for asset ${NOTES}.`);
   }).pipe(Effect.scoped),
 );
 

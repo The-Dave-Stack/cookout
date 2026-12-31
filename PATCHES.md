@@ -67,4 +67,4 @@ This file tracks every edit made inside upstream `mattpocock/cookout` packages.
 - `mattpocock/cookout#1287` — Structured action buttons (`data.actions`) on board messages
 - `mattpocock/cookout#1288` — 1:1 agent DMs without `@mention` _(closed upstream — no 1:1 DMs)_
 - `mattpocock/cookout#1290` — Collapsible channel sections in sidebar _(shipped in upstream `v0.30.0`)_
-- `mattpocock/cookout#1339` — Inline video/audio playback
+- `mattpocock/cookout#1339` — Inline video/audio playback _(shipped in upstream `v0.31.0`)_

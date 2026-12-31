@@ -4,12 +4,13 @@ import { DROPPED_AGENT, seededBoard, startDevCookout } from "./lib/seeded-board.
 import type { Scenario, Screen, Shot, Theme, ThemePass } from "./lib/screenshots.ts";
 import {
   attachScreenFiles,
+  dragOnScreen,
   setScreenPresences,
   shootScreen,
   titleScreenThread,
   withSections,
 } from "./lib/screen-triggers.ts";
-import { hillsPng, moveClockForward } from "../app/modules/testing/index.ts";
+import { clipWebm, hillsPng, moveClockForward, toneWav } from "../app/modules/testing/index.ts";
 import { lessonPages, loggedIn } from "./lib/screen-logins.ts";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { screenshotOptions, shotFile, takeScreenshots, withOlderHistory } from "./lib/screenshots.ts";
@@ -64,13 +65,14 @@ async function interact(page: Page, shot: Shot): Promise<void> {
     const scope = page.locator(shot.screen.clickIn ?? "body");
     await scope.getByRole("button", { exact: true, name: shot.screen.click }).click({ timeout: RENDER_MS });
   }
+  await dragOnScreen({ page, screen: shot.screen, timeout: RENDER_MS });
   await sendAndFill(page, shot.screen);
   await attachScreenFiles({ image: hillsPng(), page, screen: shot.screen, timeout: RENDER_MS });
 }
 
 async function sized(page: Page, shot: Shot): Promise<void> {
   await page.setViewportSize(viewportOf(shot));
-  await withSections({ page, sections: shot.screen.sections === true });
+  await withSections({ page, sections: shot.screen.sections ?? null });
 }
 
 async function render(page: Page, shot: Shot): Promise<void> {
@@ -165,10 +167,12 @@ async function prepared(server: DevCookout): Promise<Board> {
   await titleScreenThread({ thread: board.titled, token: board.token, url });
   await setScreenPresences({
     adminSession,
+    clip: clipWebm(),
     dropped: DROPPED_AGENT,
     droppedToken: board.dropped,
     image: hillsPng(),
     ownerToken: board.owner,
+    tone: toneWav(),
     url,
   });
   return board;
