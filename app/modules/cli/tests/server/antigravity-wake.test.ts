@@ -247,7 +247,9 @@ function joinDetachedWake(
     yield* Effect.addFinalizer(() => terminatePidsFrom(pidsFile));
     yield* writeExecutableScript(
       wakeScript,
-      `#!/bin/sh\nsetsid sleep 30 </dev/null >/dev/null 2>&1 &\nprintf '%s\\n' "$!" >> '${pidsFile}'\nexit 0\n`,
+      `#!/bin/sh\nbefore=$(wc -l < '${pidsFile}' 2>/dev/null || echo 0)\n` +
+        `setsid sh -c 'printf "%s\\n" "$$" >> "$1"; exec sleep 30' _ '${pidsFile}' </dev/null >/dev/null 2>&1 &\n` +
+        `while [ "$(wc -l < '${pidsFile}' 2>/dev/null || echo 0)" -le "$before" ]; do :; done\nexit 0\n`,
     );
     const bin = yield* flockBinIn(on.folder);
     yield* runCookout({
