@@ -18,7 +18,13 @@
 set -euo pipefail
 
 run="cookout-e2e-$$-$RANDOM"
-image="$run:latest"
+if [ -n "${COOKOUT_PREBUILT_IMAGE:-}" ]; then
+  image="$COOKOUT_PREBUILT_IMAGE"
+  prebuilt_image=1
+else
+  image="$run:latest"
+  prebuilt_image=0
+fi
 handler_image="$run-handler:latest"
 postgres_image="postgres:18-alpine"
 scratch=$(mktemp -d)
@@ -37,7 +43,11 @@ tear_down() {
   for network in ${networks[@]+"${networks[@]}"}; do
     docker network rm "$network" > /dev/null 2>&1 || true
   done
-  docker image rm --force "$image" "$handler_image" > /dev/null 2>&1 || true
+  if [ "$prebuilt_image" = 0 ]; then
+    docker image rm --force "$image" "$handler_image" > /dev/null 2>&1 || true
+  else
+    docker image rm --force "$handler_image" > /dev/null 2>&1 || true
+  fi
   rm -rf "$scratch"
   echo "e2e:docker: removed the containers, volumes, networks and images of $run"
 }
@@ -52,15 +62,19 @@ while IFS= read -r pair; do
   esac
 done < <(awk '/^\[/ { in_env = ($0 == "[env]"); next } in_env && /=/ { sub(/^[ \t]*/, ""); split($0, kv, /[ \t]*=[ \t]*/); gsub(/"/, "", kv[2]); print kv[1] "=" kv[2] }' fly.toml)
 
-echo "e2e:docker: packing this commit for the image"
-dockerfile="${COOKOUT_DOCKERFILE:-Dockerfile}"
-package_arg=$(scripts/docker-package.sh "$scratch/context")
-build_args=(--build-arg "$package_arg")
-if [ -n "${COOKOUT_EXPECTED_VERSION:-}" ]; then
-  build_args+=(--build-arg "EXPECTED_VERSION=$COOKOUT_EXPECTED_VERSION")
+if [ "$prebuilt_image" = 1 ]; then
+  echo "e2e:docker: using prebuilt image $image"
+else
+  echo "e2e:docker: packing this commit for the image"
+  dockerfile="${COOKOUT_DOCKERFILE:-Dockerfile}"
+  package_arg=$(scripts/docker-package.sh "$scratch/context")
+  build_args=(--build-arg "$package_arg")
+  if [ -n "${COOKOUT_EXPECTED_VERSION:-}" ]; then
+    build_args+=(--build-arg "EXPECTED_VERSION=$COOKOUT_EXPECTED_VERSION")
+  fi
+  echo "e2e:docker: docker build -t $image -f $dockerfile ${build_args[*]} $scratch/context"
+  docker build --quiet -t "$image" -f "$dockerfile" "${build_args[@]}" "$scratch/context" > /dev/null
 fi
-echo "e2e:docker: docker build -t $image -f $dockerfile ${build_args[*]} $scratch/context"
-docker build --quiet -t "$image" -f "$dockerfile" "${build_args[@]}" "$scratch/context" > /dev/null
 echo "e2e:docker: docker build -f packages/handler-example/Dockerfile -t $handler_image ."
 docker build --quiet -f packages/handler-example/Dockerfile -t "$handler_image" . > /dev/null
 
