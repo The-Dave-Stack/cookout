@@ -4,6 +4,8 @@
 # Upstream `Dockerfile` is intentionally left untouched for conflict-free upstream syncs.
 
 FROM node:22-slim
+LABEL org.opencontainers.image.source="https://github.com/The-Dave-Stack/cookout" \
+      org.opencontainers.image.licenses="MIT"
 ARG COOKOUT_PACKAGE
 ARG EXPECTED_VERSION
 ENV NODE_ENV=production \
