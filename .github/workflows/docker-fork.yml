@@ -107,9 +107,9 @@ jobs:
             "cookout-fork:${{ steps.version.outputs.version }}" \
             "${{ steps.version.outputs.version }}"
 
-      - name: Run Docker E2E suite on Dockerfile.fork
+      - name: Run Docker E2E suite on verified fork image
         env:
-          COOKOUT_DOCKERFILE: Dockerfile.fork
+          COOKOUT_PREBUILT_IMAGE: cookout-fork:${{ steps.version.outputs.version }}
           COOKOUT_EXPECTED_VERSION: ${{ steps.version.outputs.version }}
         run: pnpm e2e:docker
 
@@ -124,13 +124,24 @@ jobs:
           path: packages/e2e/test-results
           retention-days: 14
 
-      - name: Save verified Docker image for publish
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      - name: Save verified Docker image
         env:
           FORK_VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p /tmp/fork-image
           docker save -o /tmp/fork-image/cookout-fork-image.tar "cookout-fork:${FORK_VERSION}"
+
+      - name: Verify docker save/load round-trip (dry-run)
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/v')
+        env:
+          FORK_VERSION: ${{ steps.version.outputs.version }}
+          EXPECTED_IMAGE_ID: ${{ steps.pack.outputs.image_id }}
+        run: |
+          docker image rm --force "cookout-fork:${FORK_VERSION}"
+          docker load -i /tmp/fork-image/cookout-fork-image.tar
+          loaded_id="$(docker image inspect --format '{{.Id}}' "cookout-fork:${FORK_VERSION}")"
+          echo "Dry-run loaded verified image: $loaded_id"
+          test "$loaded_id" = "$EXPECTED_IMAGE_ID"
 
       - name: Upload packed tarball for publish
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
