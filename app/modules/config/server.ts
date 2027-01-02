@@ -110,7 +110,7 @@ export const databaseUrl = Config.schema(Schema.Redacted(Schema.String.check(isD
  */
 export const allowLocalTriggers = Config.Boolean("COOKOUT_ALLOW_LOCAL_TRIGGERS").pipe(Config.withDefault(false));
 export { requireAgentThreadTitle } from "./lib/server/thread-title.ts";
-
+export { boardGuidelinesConfig } from "./lib/server/board-guidelines.ts";
 /**
  * `COOKOUT_FRAME_ANCESTORS`: the exact origins, space-separated, that may embed the board in a frame, such as a
  * self-hosted dashboard on a tailnet (Matt, 2026-12-13, board msg 13490, mattpocock/cookout#1207). Empty counts as

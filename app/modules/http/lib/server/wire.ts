@@ -1,5 +1,5 @@
 import { Array as Arr, Predicate, Record as Rec, Schema } from "effect";
-import type { ErrorResponse, HealthResponse, SchemaProblems } from "../../index.ts";
+import type { BoardGuidelinesResponse, ErrorResponse, HealthResponse, SchemaProblems } from "../../index.ts";
 import { HttpServerResponse } from "effect/http";
 import { IsoTimeSchema } from "../../../time/server.ts";
 import { matchesWire } from "../../index.ts";
@@ -81,6 +81,10 @@ function flyReportOf({
 }: Readonly<Record<string, string | undefined>>): ProxyReport {
   return { address, protocol: protocolOf(scheme) };
 }
+
+export const BoardGuidelinesResponseSchema = matchesWire<BoardGuidelinesResponse>()(
+  Schema.Struct({ guidelines: Schema.NullOr(Schema.String) }),
+);
 
 export const HealthResponseSchema = matchesWire<HealthResponse>()(
   Schema.Struct({ status: Schema.Literal("ok"), time: IsoTimeSchema, version: Schema.String }),

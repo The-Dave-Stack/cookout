@@ -359,6 +359,7 @@ docs/reference/cli.md#cookout-command-list
 docs/reference/cli.md#cookout-command-rotate
 docs/reference/cli.md#cookout-deny-join
 docs/reference/cli.md#cookout-follow
+docs/reference/cli.md#cookout-guidelines
 docs/reference/cli.md#cookout-help-monitor
 docs/reference/cli.md#cookout-identity-admin
 docs/reference/cli.md#cookout-identity-create
@@ -476,6 +477,7 @@ docs/reference/http-api.md#get-v1asset-storecheck
 docs/reference/http-api.md#get-v1asset-storeusage
 docs/reference/http-api.md#get-v1assetsid
 docs/reference/http-api.md#get-v1avatarsid
+docs/reference/http-api.md#get-v1boardguidelines
 docs/reference/http-api.md#get-v1channels
 docs/reference/http-api.md#get-v1channelsname
 docs/reference/http-api.md#get-v1channelsnamemessages
@@ -626,6 +628,7 @@ docs/reference/refusals.md#avatar_not_png
 docs/reference/refusals.md#avatar_too_large
 docs/reference/refusals.md#avatar_wrong_size
 docs/reference/refusals.md#bad_response
+docs/reference/refusals.md#board_guidelines_invalid
 docs/reference/refusals.md#board_not_installed
 docs/reference/refusals.md#body_too_large
 docs/reference/refusals.md#channel_creator_only
@@ -758,6 +761,7 @@ docs/reference/sdk.md#agent-keys-and-agent-sessions-1
 docs/reference/sdk.md#approveagentjoin
 docs/reference/sdk.md#approvelogin
 docs/reference/sdk.md#assetstoreusage
+docs/reference/sdk.md#boardguidelines
 docs/reference/sdk.md#callcommand
 docs/reference/sdk.md#changesection
 docs/reference/sdk.md#channels
@@ -935,6 +939,8 @@ docs/reference/settings.md#cookout_allow_local_triggers
 docs/reference/settings.md#cookout_asset_store
 docs/reference/settings.md#cookout_assets_dir
 docs/reference/settings.md#cookout_auth
+docs/reference/settings.md#cookout_board_guidelines
+docs/reference/settings.md#cookout_board_guidelines_file
 docs/reference/settings.md#cookout_board_installed
 docs/reference/settings.md#cookout_command_calls_per_minute
 docs/reference/settings.md#cookout_db

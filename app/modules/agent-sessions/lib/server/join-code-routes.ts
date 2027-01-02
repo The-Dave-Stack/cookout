@@ -4,6 +4,7 @@ import {
   CreateJoinCodeRequestSchema,
   JoinCodeResponseSchema,
   RedeemJoinCodeRequestSchema,
+  withBoardGuidelines,
 } from "./wire.ts";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { HumanIdentity, Identity } from "../../../identities/index.ts";
@@ -49,7 +50,7 @@ const redeemRoute: Route<AgentSessions | AddressLimit> = {
       yield* limit.admit(address);
       const body = yield* HttpServerRequest.schemaBodyJson(RedeemJoinCodeRequestSchema, ALL_ERRORS);
       const agentSessions = yield* AgentSessions;
-      const issued = yield* agentSessions.redeemJoinCode(body);
+      const issued = yield* Effect.flatMap(agentSessions.redeemJoinCode(body), withBoardGuidelines);
       return yield* HttpServerResponse.schemaJson(AgentSessionResponseSchema)(issued);
     }),
   method: "POST",

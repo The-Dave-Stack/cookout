@@ -15,11 +15,12 @@ import type {
   ListedAgentSession,
   RevokeAgentSessionResponse,
 } from "../../index.ts";
+import { Effect, Schema } from "effect";
 import { identityNamePattern, isIdentityName, isToken, tokenPattern } from "../../../identities/index.ts";
 import { isWebUrl, matchesWire } from "../../../http/index.ts";
+import { BoardGuidelines } from "../../../http/server.ts";
 import { IsoTimeSchema } from "../../../time/server.ts";
 import type { JoinCodeResponse } from "../../join-codes.ts";
-import { Schema } from "effect";
 import { idleExpiryPattern } from "../../index.ts";
 import { userCodePattern } from "../../../logins/index.ts";
 
@@ -83,11 +84,21 @@ const AgentSessionResponseSchema = matchesWire<AgentSessionResponse>()(
     agentSessionToken: TokenSchema,
     created: Schema.Boolean,
     expiresAt: IsoTimeSchema,
+    guidelines: Schema.optionalKey(Schema.String),
     identity: IdentityNameSchema,
     issuedAt: IsoTimeSchema,
     sessionUrl: Schema.optionalKey(SessionUrlSchema),
   }),
 );
+
+function withBoardGuidelines(session: AgentSessionResponse): Effect.Effect<AgentSessionResponse> {
+  return Effect.map(BoardGuidelines, (guidelines) => {
+    if (guidelines === null) {
+      return session;
+    }
+    return { ...session, guidelines };
+  });
+}
 
 const ListAgentSessionsResponseSchema = matchesWire<ListAgentSessionsResponse>()(
   Schema.Struct({ agentSessions: Schema.Array(ListedAgentSessionSchema) }),
@@ -185,4 +196,5 @@ export {
   ListAgentSessionsResponseSchema,
   RevokeAgentSessionResponseSchema,
   StartAgentJoinRequestSchema,
+  withBoardGuidelines,
 };

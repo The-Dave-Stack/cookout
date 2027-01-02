@@ -4,7 +4,7 @@ import type { JoinCodeResponse } from "../../../agent-sessions/join-codes.ts";
 import type { AssetStoreCheckResponse, AssetStoreUsageResponse } from "../../../asset-store/index.ts";
 import type { ChannelResponse, ListChannelsResponse } from "../../../channels/index.ts";
 import type { AgentJoinRequestsEvent, AgentSessionEvent, ChannelDeletedEvent, ChannelEvent, CleanCloseResponse, CommandEvent, ConnectedEvent, DeactivatedQuietAgentEvent, DeactivationOfferEvent, IdentityDeletedEvent, IdentityEvent, InboxItemEvent, MessageDeletedEvent, MessageEvent, NudgeEvent, NudgeReadEvent, OfflineAlertEvent, PresenceEvent, PresenceResponse, ReactionEvent, ReadPositionEvent, ReadPositionMovedBackEvent, ReadReceiptEvent, SectionsEvent, SectionsResponse, SubscriptionEvent, ThreadEvent, WakeRunResponse } from "../../../events/index.ts";
-import type { ErrorResponse, HealthResponse, SchemaProblems } from "../../../http/index.ts";
+import type { BoardGuidelinesResponse, ErrorResponse, HealthResponse, SchemaProblems } from "../../../http/index.ts";
 import type { DeactivateIdentityResponse, IdentityMessageCountResponse, IdentityResponse, IdentityWithLoginLinkResponse, ListIdentitiesResponse, LoginLinkResponse } from "../../../identities/index.ts";
 import type { AckAllResponse, AckResponse, DeactivatedQuietAgentResponse, DeactivationOfferResponse, FollowResponse, InboxHistoryResponse, InboxResponse, MarkUnreadResponse, NudgeResponse, OfflineAlertResponse, ReadPositionsResponse, SubscriptionResponse } from "../../../inbox/index.ts";
 import type { BoardUpdateResponse, InboxSummaryResponse } from "../../../inbox/client.ts";
@@ -58,6 +58,7 @@ export declare function isSectionsResponse(data: unknown): data is SectionsRespo
 export declare function isSubscriptionEvent(data: unknown): data is SubscriptionEvent;
 export declare function isThreadEvent(data: unknown): data is ThreadEvent;
 export declare function isWakeRunResponse(data: unknown): data is WakeRunResponse;
+export declare function isBoardGuidelinesResponse(data: unknown): data is BoardGuidelinesResponse;
 export declare function isErrorResponse(data: unknown): data is ErrorResponse;
 export declare function isHealthResponse(data: unknown): data is HealthResponse;
 export declare function isSchemaProblems(data: unknown): data is SchemaProblems;

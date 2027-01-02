@@ -7,6 +7,7 @@ import {
   CollectAgentJoinRequestSchema,
   DenyAgentJoinResponseSchema,
   StartAgentJoinRequestSchema,
+  withBoardGuidelines,
 } from "./wire.ts";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
@@ -77,7 +78,11 @@ const collectRoute: Route<AgentSessions | AddressLimit> = {
             status: ACCEPTED,
           });
         }
-        return yield* HttpServerResponse.schemaJson(AgentJoinCollectedResponseSchema)(collected);
+        const agentSession = yield* withBoardGuidelines(collected.agentSession);
+        return yield* HttpServerResponse.schemaJson(AgentJoinCollectedResponseSchema)({
+          ...collected,
+          agentSession,
+        });
       }),
     ),
   method: "POST",

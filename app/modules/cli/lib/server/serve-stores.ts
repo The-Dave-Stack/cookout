@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Path, Record as Rec, Redacted, String as Str } from "effect";
+import { Array as Arr, Effect, FileSystem, Path, Record as Rec, Redacted, String as Str } from "effect";
 import type {
   AssetStore,
   S3Bucket,
@@ -7,11 +7,12 @@ import type {
   StorageSetting,
   StorageUnavailable,
 } from "../../../storage/server.ts";
-import type { Config, FileSystem, Layer } from "effect";
+import type { Config, Layer } from "effect";
 import {
   assetStoreKind,
   assetStoreRule,
   assetsDirectory,
+  boardGuidelinesConfig,
   databaseUrl,
   frameAncestorsOf,
   frameAncestorsRule,
@@ -150,6 +151,54 @@ const frameAncestorsOrRefuse: Effect.Effect<readonly string[], CommandFailed> = 
   (value) => Effect.fromOption(frameAncestorsOf(value)),
 ).pipe(Effect.catchTags({ ConfigError: refusedBadAncestors, NoSuchElementError: refusedBadAncestors }));
 
+function refuseGuidelines(message: string): Effect.Effect<never, CommandFailed> {
+  return refused({ code: "board_guidelines_invalid", message });
+}
+
+function checkedGuidelinesOrRefuse(
+  text: string,
+  source: "COOKOUT_BOARD_GUIDELINES" | "COOKOUT_BOARD_GUIDELINES_FILE",
+): Effect.Effect<string | null, CommandFailed> {
+  const checked = boardGuidelinesConfig.check(text, source);
+  if (!checked.ok) {
+    return refuseGuidelines(checked.message);
+  }
+  return Effect.succeed(checked.guidelines);
+}
+
+const boardGuidelinesOrRefuse: Effect.Effect<string | null, CommandFailed, FileSystem.FileSystem> = Effect.gen(
+  function* loadBoardGuidelines() {
+    const rawFile = yield* Effect.orDie(boardGuidelinesConfig.file);
+    const filePath = Str.trim(rawFile);
+    if (Str.isNonEmpty(filePath)) {
+      const fs = yield* FileSystem.FileSystem;
+      const text = yield* fs
+        .readFileString(filePath)
+        .pipe(
+          Effect.catch((error: { readonly message: string }) =>
+            refuseGuidelines(boardGuidelinesConfig.unreadable(filePath, error.message)),
+          ),
+        );
+      return yield* checkedGuidelinesOrRefuse(text, "COOKOUT_BOARD_GUIDELINES_FILE");
+    }
+    const inline = yield* Effect.orDie(boardGuidelinesConfig.inline);
+    return yield* checkedGuidelinesOrRefuse(inline, "COOKOUT_BOARD_GUIDELINES");
+  },
+);
+
+interface ServeOptionsChecked {
+  readonly boardGuidelines: string | null;
+  readonly frameAncestors: readonly string[];
+}
+
+const serveOptionsOrRefuse: Effect.Effect<ServeOptionsChecked, CommandFailed, FileSystem.FileSystem> = Effect.all(
+  {
+    boardGuidelines: boardGuidelinesOrRefuse,
+    frameAncestors: frameAncestorsOrRefuse,
+  },
+  { concurrency: 1 },
+);
+
 function assetStoreChecked({ redact }: ServedStorage): Effect.Effect<void, never, AssetStore | Storage> {
   return Effect.catchTag(missingAssetsWarned, "StorageUnavailable", ({ message }: { readonly message: string }) =>
     Effect.logWarning(`The asset store couldn't be checked for missing attachments and avatars: ${redact(message)}`),
@@ -166,9 +215,9 @@ interface ServeLayers {
 export {
   assetStoreChecked,
   chosenAssetStore,
-  frameAncestorsOrRefuse,
   otherSecretsKey,
   secretsCipherOrRefuse,
+  serveOptionsOrRefuse,
   servedStorage,
 };
 export { secretsSealed } from "../../../storage/server.ts";

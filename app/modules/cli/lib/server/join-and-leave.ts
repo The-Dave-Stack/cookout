@@ -3,10 +3,11 @@ import type { AgentSessionState, AgentSessionStateFile, AgentSessionStateNeeds }
 import { Array as Arr, Effect, Function, Option } from "effect";
 import type { CallFailure, ClientWithAgentSessionState, CredentialSource, JoinPlace } from "./adapters/sdk.ts";
 import type { Registration, Wake } from "./registrations.ts";
-import { answered, printText, refused, stillJson } from "./output.ts";
 import { callClient, joinPlace, withClient, withJoinClient } from "./adapters/sdk.ts";
 import { forgetRegistration, register, wakeOf } from "./registrations.ts";
 import { joinByBrowser, joinByCode } from "./agent-join.ts";
+import { printAnswer, printText, refused, stillJson } from "./output.ts";
+import { printJoinGuidelines, withJoinedGuidelines } from "./guidelines-command.ts";
 import type { CommandFailed } from "./output.ts";
 import type { IdentityName } from "../../../identities/index.ts";
 import { cookoutUrl } from "../../../config/server.ts";
@@ -164,9 +165,9 @@ function issueAndKeep(
         return yield* Effect.fail(alreadyJoined(stored.value.identity));
       }
       const { issued, source } = yield* joining.issue;
-      const { agentSessionToken, ...answer } = issued;
+      const { agentSessionToken, guidelines, ...answer } = issued;
       yield* file.write({ ...answer, agentSessionToken, ...joinedBy(source), url });
-      return { ...answer, source };
+      return withJoinedGuidelines({ answer: { ...answer, source }, guidelines });
     }),
     () => ({ code: "already_joined", message: "Another join is already in progress for this harness session." }),
   );
@@ -284,11 +285,16 @@ function joinCommandRun({
       Effect.filterOrFail(wakeCommandOf(options.wake), Option.isNone, () => wakeUsage),
       joinForEnvironment(options),
     );
-    return Effect.matchEffect(forEnvironment, { onFailure: refused, onSuccess: printExport });
+    return Effect.matchEffect(forEnvironment, {
+      onFailure: refused,
+      onSuccess: (issued) => Effect.andThen(printExport(issued), printJoinGuidelines(issued.issued.guidelines)),
+    });
   }
-  return answered({ effect: join(options), text: stillJson });
+  return Effect.matchEffect(join(options), {
+    onFailure: refused,
+    onSuccess: (value) =>
+      Effect.andThen(printAnswer({ text: stillJson, value }), printJoinGuidelines(value.guidelines)),
+  });
 }
-
 const leave: Effect.Effect<LeaveResponse, CallFailure, AgentSessionStateNeeds> = withClient(leaveAndForget);
-
 export { joinCommandRun, leave };

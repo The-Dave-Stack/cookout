@@ -16,6 +16,7 @@ import {
   LeaveResponseSchema,
   ListAgentSessionsResponseSchema,
   RevokeAgentSessionResponseSchema,
+  withBoardGuidelines,
 } from "./lib/server/wire.ts";
 import { AgentSessionSent, Caller } from "../identities/server.ts";
 import { Effect, Option } from "effect";
@@ -35,7 +36,7 @@ const joinRoute: Route<Caller | AgentSessions> = {
       const body = yield* HttpServerRequest.schemaBodyJson(JoinRequestSchema, ALL_ERRORS);
       const caller = yield* Caller;
       const agentSessions = yield* AgentSessions;
-      const issued = yield* agentSessions.join(caller, body);
+      const issued = yield* Effect.flatMap(agentSessions.join(caller, body), withBoardGuidelines);
       return yield* HttpServerResponse.schemaJson(AgentSessionResponseSchema)(issued);
     }),
   method: "POST",
