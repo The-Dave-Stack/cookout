@@ -71,22 +71,14 @@
 import type { AgentCreation, AgentKeys, IdentityActions, PersonCreation } from "./lib/owner-powers.ts";
 import type { AvatarChoice, AvatarCrop, DisplayNameDraft, TriggerSettings } from "./lib/profile-stores.ts";
 import type { BrowserStorage, CommandRun, DraftSnapshot, KeptText, Sources, WebhookCommand } from "./lib/snapshot.ts";
-import {
-  COMMANDS,
-  EMPTY,
-  changesFor,
-  channelWebhookCommands,
-  commandRunIn,
-  draftChanges,
-  keptTextIn,
-} from "./lib/snapshot.ts";
+import { COMMANDS, EMPTY, changesFor, channelWebhookCommands, commandRunIn, keptTextIn } from "./lib/snapshot.ts";
+import type { Choices, PendingAttachments } from "./lib/draft.ts";
 import type { Identity, IdentityName } from "../sdk/index.ts";
 import type { IdentityList, IdentityStore } from "./lib/identity-list.ts";
-import { choicesOf, storeIn, withAttachments } from "./lib/draft.ts";
+import { choicesOf, draftChanges, storeIn, withAttachments } from "./lib/draft.ts";
 import { loggedInName, selectedStore, webhookCommandList } from "../board/index.ts";
 import type { AdminChanges } from "./lib/admin-change.ts";
 import type { IdentityDeletion } from "./lib/identity-deletion.ts";
-import type { PendingAttachments } from "./lib/draft.ts";
 import type { SessionList } from "../board/index.ts";
 import { createAdminChanges } from "./lib/admin-change.ts";
 import { createIdentityDeletion } from "./lib/identity-deletion.ts";
@@ -165,19 +157,13 @@ function identitiesOf({ adminChanges, deletion, list, readers }: IdentitiesMakin
 }
 
 /** One message box's draft. `subscribe` and `snapshot` are the two halves `useSyncExternalStore` takes. */
-export interface Draft {
+export interface Draft extends Choices {
   /** Calls `listener` after every change, until the returned function is called. */
   readonly subscribe: (listener: () => void) => () => void;
   /** The current snapshot: a new object whenever it changes, the same one until then. */
   readonly snapshot: () => DraftSnapshot;
   /** Takes the box's text and caret as the person typed them. */
   readonly edit: (text: string, caret: number) => void;
-  /** Puts `@name ` in place of the mention being typed. */
-  readonly choose: (name: string) => void;
-  /** Puts `#name ` in place of the channel link being typed (#1016). */
-  readonly chooseChannel: (name: string) => void;
-  /** Chooses the highlighted suggestion, if there are any: a mention to put in, a Command to complete, or a Webhook command to pick. */
-  readonly chooseHighlighted: () => void;
   /** Puts `@name ` for each of `names`, in order, at the start of the box, leaving out any the text already mentions or that is deactivated or a No-reply, and has the box take focus with the caret at the end; with none left it only takes focus. */
   readonly replyTo: (names: readonly string[]) => void;
   /** Completes the box to `/name ` with the caret at its end, if the box suggests the named Command. */
@@ -193,10 +179,6 @@ export interface Draft {
   readonly openWebhookCommand: (name: string) => void;
   /** Drops the picked Webhook command and keeps the text, so the box comes back as it was, its suggestions hidden and `returned` true until the next edit. */
   readonly unpickWebhookCommand: () => void;
-  /** Hides the suggestions until the next edit. */
-  readonly dismiss: () => void;
-  /** Moves the highlight one suggestion down or up, wrapping round. */
-  readonly highlight: (direction: "down" | "up") => void;
   /** The files added to the box and not sent yet, by paste, drop or the attach button (#377). */
   readonly attachments: PendingAttachments;
   /** Empties the box, its pending files included, and drops the picked Webhook command, as after sending its message or call. */

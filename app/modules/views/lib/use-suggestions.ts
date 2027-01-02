@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import type { ChannelName } from "../../sdk/index.ts";
 import type { MentionOption } from "./mention-option.ts";
 import type { Presences } from "../../board/index.ts";
+import type { ShortcodeGlyph } from "./emoji-text.ts";
 import type { WebhookCommand } from "../../webhook-commands/index.ts";
 import { counted } from "./counted.ts";
 import { mentionOptionOf } from "./mention-option.ts";
@@ -13,6 +14,7 @@ const SIGN = 1;
 const MENTIONS = "Mention suggestions";
 const COMMANDS = "Command suggestions";
 const CHANNELS = "Channel suggestions";
+const SHORTCODES = "Emoji suggestions";
 const HERE = "Everyone following this thread";
 const ROLE = { member: "member", members: "members", role: "Role" } as const;
 
@@ -20,6 +22,7 @@ interface SuggestionsOf {
   readonly draft: Draft;
   readonly suggestions: readonly MentionSuggestion[];
   readonly channels: readonly ChannelName[];
+  readonly shortcodes: readonly ShortcodeGlyph[];
   readonly commands: readonly Command[];
   readonly webhookCommands: readonly WebhookCommand[];
 }
@@ -34,6 +37,7 @@ interface Handlers {
   readonly mention: (option: string) => void;
   readonly command: (option: string) => void;
   readonly channel: (option: string) => void;
+  readonly shortcode: (option: string) => void;
 }
 
 interface Named {
@@ -54,6 +58,17 @@ function slashOption(named: Named): MentionOption {
 
 function channelOption(name: ChannelName): MentionOption {
   return { detail: null, identity: null, option: `#${name}`, presence: null, role: false, spoken: `#${name}` };
+}
+
+function shortcodeOption(entry: ShortcodeGlyph): MentionOption {
+  return {
+    detail: `:${entry.shortcode}:`,
+    identity: null,
+    option: entry.symbol,
+    presence: null,
+    role: false,
+    spoken: `${entry.symbol} :${entry.shortcode}:`,
+  };
 }
 
 interface Suggesting {
@@ -87,7 +102,7 @@ function suggestionOption({ presences, suggestion }: Suggesting): MentionOption 
 }
 
 function shownFor(
-  { channels, commands, webhookCommands, suggestions }: SuggestionsOf,
+  { channels, commands, shortcodes, webhookCommands, suggestions }: SuggestionsOf,
   handlers: Handlers,
   presences: Presences,
 ): Shown {
@@ -98,12 +113,19 @@ function shownFor(
   if (channels.length > NONE) {
     return { label: CHANNELS, onChoose: handlers.channel, options: channels.map((name) => channelOption(name)) };
   }
+  if (shortcodes.length > NONE) {
+    return {
+      label: SHORTCODES,
+      onChoose: handlers.shortcode,
+      options: shortcodes.map((entry) => shortcodeOption(entry)),
+    };
+  }
   const options = suggestions.map((suggestion) => suggestionOption({ presences, suggestion }));
   return { label: MENTIONS, onChoose: handlers.mention, options };
 }
 
 function useSuggestions(of: SuggestionsOf): Shown {
-  const { channels, commands, draft, suggestions, webhookCommands } = of;
+  const { channels, commands, draft, shortcodes, suggestions, webhookCommands } = of;
   const channel = useCallback(
     (option: string) => {
       draft.chooseChannel(option.slice(SIGN));
@@ -130,8 +152,12 @@ function useSuggestions(of: SuggestionsOf): Shown {
   const presences = usePresences();
   return useMemo(
     () =>
-      shownFor({ channels, commands, draft, suggestions, webhookCommands }, { channel, command, mention }, presences),
-    [channel, channels, command, commands, draft, mention, presences, suggestions, webhookCommands],
+      shownFor(
+        { channels, commands, draft, shortcodes, suggestions, webhookCommands },
+        { channel, command, mention, shortcode: draft.chooseShortcode },
+        presences,
+      ),
+    [channel, channels, command, commands, draft, mention, presences, shortcodes, suggestions, webhookCommands],
   );
 }
 
