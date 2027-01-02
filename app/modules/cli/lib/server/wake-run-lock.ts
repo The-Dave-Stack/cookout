@@ -1,6 +1,9 @@
 import { Array as Arr, Effect, FileSystem, Function, Option, Path, String as Str } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { LOCK_CONFLICT_EXIT_CODE } from "./default-wake-command.ts";
 import type { Registration } from "./registrations.ts";
+import { Secrets } from "../../../secrets/server.ts";
+import type { SecretsService } from "../../../secrets/server.ts";
 import { pathVariable } from "../../../config/server.ts";
 
 interface WakeRunLock {
@@ -8,9 +11,9 @@ interface WakeRunLock {
   readonly command: (
     registration: Registration,
     wakeCommand: Arr.NonEmptyReadonlyArray<string>,
-  ) => Arr.NonEmptyReadonlyArray<string>;
+  ) => Effect.Effect<Arr.NonEmptyReadonlyArray<string>>;
   readonly isConflict: (exitCode: number) => boolean;
-  readonly lockFileFor: (registration: Registration) => string;
+  readonly lockFileFor: (registration: Registration) => Effect.Effect<string>;
   readonly unavailable: Option.Option<string>;
 }
 
@@ -20,25 +23,36 @@ const PROBE_FILE = "flock.probe.lock";
 const PATH_SEPARATOR = ":";
 const PRIVATE_FOLDER = 0o700;
 const SUCCESS = 0;
-const LOCK_CONFLICT_EXIT_CODE = 75;
 const MAX_LOCK_NAME_LENGTH = 80;
+const LOCK_HASH_LENGTH = 16;
+const LOCK_HASH_SEPARATOR = "-";
+const LOCK_PREFIX_LENGTH = MAX_LOCK_NAME_LENGTH - LOCK_HASH_LENGTH - LOCK_HASH_SEPARATOR.length;
 const DISALLOWED_LOCK_CHARS = /[^a-zA-Z0-9._-]+/u;
 const START = 0;
 
-function lockFileIn(path: Path.Path, stateFolder: string) {
+function isLockConflict(exitCode: number): boolean {
+  return exitCode === LOCK_CONFLICT_EXIT_CODE;
+}
+
+function lockFileIn(path: Path.Path, stateFolder: string, secrets: SecretsService) {
   const folder = path.join(stateFolder, LOCKS_FOLDER);
-  return ({ agent, harness, sessionId = "" }: Registration): string => {
+  return ({ agent, harness, sessionId = "", url }: Registration): Effect.Effect<string> => {
     const raw = Arr.join(Str.split(DISALLOWED_LOCK_CHARS)(`${harness}-${agent}-${sessionId}`), "_");
-    const name = Str.slice(START, MAX_LOCK_NAME_LENGTH)(raw);
-    return path.join(folder, `${name}.lock`);
+    const prefix = Str.slice(START, LOCK_PREFIX_LENGTH)(raw);
+    return Effect.map(secrets.digest(`${url}\0${harness}\0${agent}\0${sessionId}`), (digest) =>
+      path.join(folder, `${prefix}${LOCK_HASH_SEPARATOR}${Str.slice(START, LOCK_HASH_LENGTH)(digest)}.lock`),
+    );
   };
 }
 
-function unlockedBecause(reason: string, lockFileFor: (registration: Registration) => string): WakeRunLock {
+function unlockedBecause(
+  reason: string,
+  lockFileFor: (registration: Registration) => Effect.Effect<string>,
+): WakeRunLock {
   return {
     available: false,
-    command: (_registration, wakeCommand) => wakeCommand,
-    isConflict: Function.constFalse,
+    command: (_registration, wakeCommand) => Effect.succeed(wakeCommand),
+    isConflict: isLockConflict,
     lockFileFor,
     unavailable: Option.some(reason),
   };
@@ -57,7 +71,7 @@ const flockOnPath: Effect.Effect<Option.Option<string>, never, FileSystem.FileSy
 );
 
 interface Probing {
-  readonly lockFileFor: (registration: Registration) => string;
+  readonly lockFileFor: (registration: Registration) => Effect.Effect<string>;
   readonly locksFolder: string;
   readonly probeFile: string;
   readonly program: string;
@@ -67,11 +81,10 @@ function guardedWith({ lockFileFor, program }: Pick<Probing, "lockFileFor" | "pr
   return {
     available: true,
     command: (registration, wakeCommand) =>
-      Arr.prepend(
-        ["-n", "-o", "-E", String(LOCK_CONFLICT_EXIT_CODE), lockFileFor(registration), ...wakeCommand],
-        program,
+      Effect.map(lockFileFor(registration), (lockFile) =>
+        Arr.prepend(["-n", "-o", "-E", String(LOCK_CONFLICT_EXIT_CODE), lockFile, ...wakeCommand], program),
       ),
-    isConflict: (exitCode) => exitCode === LOCK_CONFLICT_EXIT_CODE,
+    isConflict: isLockConflict,
     lockFileFor,
     unavailable: Option.none(),
   };
@@ -109,10 +122,15 @@ function probed(
 
 function wakeRunLockOf(
   stateFolder: string,
-): Effect.Effect<WakeRunLock, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path> {
+): Effect.Effect<
+  WakeRunLock,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Secrets
+> {
   return Effect.gen(function* probeFlockForStateFolder() {
     const path = yield* Path.Path;
-    const lockFileFor = lockFileIn(path, stateFolder);
+    const secrets = yield* Secrets;
+    const lockFileFor = lockFileIn(path, stateFolder, secrets);
     const found = yield* flockOnPath;
     return yield* Option.match(found, {
       onNone: () => Effect.succeed(unlockedBecause(`${FLOCK} isn't on PATH`, lockFileFor)),

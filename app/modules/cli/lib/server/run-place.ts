@@ -5,6 +5,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import { Flag } from "effect/cli";
 import type { RunnerLog } from "./runner-log.ts";
 import type { RunnerSocket } from "./runner-socket.ts";
+import type { Secrets } from "../../../secrets/server.ts";
 import type { WakeRunLock } from "./wake-run-lock.ts";
 import type { WakeRunMemory } from "./wake-run-memory.ts";
 import { runnerLog } from "./runner-log.ts";
@@ -21,7 +22,7 @@ interface RunPlace {
   readonly stateFolder: string;
 }
 
-type PlaceNeeds = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope;
+type PlaceNeeds = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope | Secrets;
 
 const wakeRunMemoryFlag = Flag.String("wake-run-memory").pipe(
   Flag.withSchema(memorySize),
