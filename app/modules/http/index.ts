@@ -26,6 +26,9 @@ const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
 /** The path of the health check, the one route without a token. */
 export const healthPath = "/v1/health";
 
+/** `GET /v1/board/guidelines`: the board's configured guidelines, or `null` when none are set. */
+export const boardGuidelinesPath = "/v1/board/guidelines";
+
 /** The path a `POST` to cuts a test's `cuttableRelay`: it drops every connection through it and holds new requests. */
 export const relayCutPath = "/__relay/cut";
 
@@ -49,6 +52,11 @@ export interface HealthResponse {
   readonly status: "ok";
   readonly time: IsoTime;
   readonly version: string;
+}
+
+/** The answer to `GET /v1/board/guidelines`: the board's guidelines text, or `null` when none are configured. */
+export interface BoardGuidelinesResponse {
+  readonly guidelines: string | null;
 }
 
 /** Every code a cookout server refuses with. */

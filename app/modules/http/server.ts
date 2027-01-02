@@ -4,6 +4,15 @@
  * body and path failures are answered by kind, and anything else is a 500. Given a web folder, it also serves the
  * built web UI: `index.html` at `/` and the build's files under `/assets/`, with no token.
  */
+import { BoardGuidelines, healthAnswer } from "./lib/server/health.ts";
+import {
+  BoardGuidelinesResponseSchema,
+  ErrorResponseSchema,
+  HealthResponseSchema,
+  SchemaProblemsSchema,
+  flyReportOf,
+  withSecurityHeaders,
+} from "./lib/server/wire.ts";
 import {
   Boolean as Bool,
   ByteSize,
@@ -16,13 +25,6 @@ import {
   String as Str,
   Struct,
 } from "effect";
-import {
-  ErrorResponseSchema,
-  HealthResponseSchema,
-  SchemaProblemsSchema,
-  flyReportOf,
-  withSecurityHeaders,
-} from "./lib/server/wire.ts";
 import type { Gate, Route } from "./lib/server/router.ts";
 import { HttpIncomingMessage, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { guardRefusal, notFound, respond, toRefusal } from "./lib/server/refusals.ts";
@@ -30,7 +32,6 @@ import type { HttpPlatform } from "effect/http";
 import type { Refusal } from "./index.ts";
 import type { Storage } from "../storage/server.ts";
 import { dispatch } from "./lib/server/router.ts";
-import { healthAnswer } from "./lib/server/health.ts";
 import { healthPath } from "./index.ts";
 import { layer as nodeHttpLayer } from "@effect/platform-node/NodeHttpServer";
 import { serverDroppingSilentConnections } from "./lib/server/node-http-server.ts";
@@ -44,6 +45,7 @@ interface Serving extends Listen {
   readonly webFolder?: string;
   readonly publicUrl?: string;
   readonly behindFly?: boolean;
+  readonly boardGuidelines?: string | null;
   readonly frameAncestors?: readonly string[];
 }
 
@@ -139,6 +141,16 @@ function seenThroughProxy<Value, Failure, Needs>(
   return Effect.updateService(app, HttpServerRequest.HttpServerRequest, seenThroughFly);
 }
 
+function withBoardGuidelines<Value, Failure, Needs>(
+  { boardGuidelines }: Serving,
+  effect: Effect.Effect<Value, Failure, Needs>,
+): Effect.Effect<Value, Failure, Needs> {
+  return Option.match(Option.fromNullishOr(boardGuidelines), {
+    onNone: () => effect,
+    onSome: (guidelines) => Effect.provideService(effect, BoardGuidelines, guidelines),
+  });
+}
+
 const requestClientAddress: Effect.Effect<string, never, HttpServerRequest.HttpServerRequest> = Effect.map(
   HttpServerRequest.HttpServerRequest,
   ({ remoteAddress }) => Option.getOrElse(remoteAddress, Function.constant("unknown")),
@@ -196,11 +208,12 @@ export type { Gate, Route } from "./lib/server/router.ts";
 export { contentSecurityPolicy } from "./lib/server/wire.ts";
 
 /** The version of cookout the server runs, which the health check answers with: its package's unless a test sets another. */
-export { RunningVersion } from "./lib/server/health.ts";
+export { BoardGuidelines, RunningVersion, boardGuidelinesRoutes } from "./lib/server/health.ts";
 export type { Listen, Serving };
 
-/** The response Schemas of `/v1/health`, of every refusal and of an `invalid_request` refusal's details, for the SDK's generated validators. */
+/** The response Schemas of `/v1/health`, `/v1/board/guidelines`, of every refusal and of an `invalid_request` refusal's details, for the SDK's generated validators. */
 export const httpResponseSchemas = {
+  BoardGuidelinesResponse: BoardGuidelinesResponseSchema,
   ErrorResponse: ErrorResponseSchema,
   HealthResponse: HealthResponseSchema,
   SchemaProblems: SchemaProblemsSchema,
@@ -256,7 +269,7 @@ export function httpServer<Needs, Provides, Requires, Fails, OpenNeeds = never>(
     Effect.catch(answerFailure),
     Effect.zipWith(requestOverHttps, headed),
   );
-  const app = seenThroughProxy(behindFly, answered).pipe(
+  const app = withBoardGuidelines(serving, seenThroughProxy(behindFly, answered)).pipe(
     Effect.provideService(HttpIncomingMessage.MaxBodySize, maxBodySize),
   );
   return Layer.provideMerge(HttpServer.serve(app), nodeHttpServer({ host, port }));

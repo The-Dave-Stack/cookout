@@ -10,7 +10,14 @@ import {
   unsubscribeCommand,
 } from "./inbox-command.ts";
 import { agentKeyCommand, avatarCommand, identityCommand, keepCommand, nudgeCommand } from "./identity.ts";
-import { approveJoinCommand, denyJoinCommand, joinCommand, leaveCommand, runnerCommand } from "./join-command.ts";
+import {
+  approveJoinCommand,
+  denyJoinCommand,
+  guidelinesCommand,
+  joinCommand,
+  leaveCommand,
+  runnerCommand,
+} from "./join-command.ts";
 import { assetCommand, assetStoreCommand } from "./attachments.ts";
 import { messageCommand, messageIdArgument, scheduleCommand } from "./message-command.ts";
 import { searchCommand, threadCommandFor } from "./thread.ts";
@@ -34,6 +41,7 @@ export const verbCommands = [
   searchCommand,
   joinCommand,
   leaveCommand,
+  guidelinesCommand,
   approveJoinCommand,
   denyJoinCommand,
   inboxCommand,

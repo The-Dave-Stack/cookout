@@ -54,6 +54,7 @@ import {
 } from "../../../webhook-commands/server.ts";
 import { Layer } from "effect";
 import type { Route } from "../../../http/server.ts";
+import { boardGuidelinesRoutes } from "../../../http/server.ts";
 
 type NeedsOf<Routes> = Routes extends readonly Route<infer Needs>[] ? Needs : never;
 
@@ -101,6 +102,7 @@ export const routes: readonly Route<RouteNeeds>[] = [
   ...webhookCommandRoutes,
   ...scheduledMessageRoutes,
   ...assetStoreRoutes,
+  ...boardGuidelinesRoutes,
 ];
 
 export const openRoutes: readonly Route<OpenNeeds>[] = [

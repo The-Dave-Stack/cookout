@@ -16,10 +16,10 @@ import { announced, retiredAdminSettingWarned, storageUnavailable } from "./serv
 import {
   assetStoreChecked,
   chosenAssetStore,
-  frameAncestorsOrRefuse,
   otherSecretsKey,
   secretsCipherOrRefuse,
   secretsSealed,
+  serveOptionsOrRefuse,
   servedStorage,
 } from "./serve-stores.ts";
 import { behindFly, databasePath, host, port, publicUrl, retiredAdminSetting } from "../../../config/server.ts";
@@ -120,13 +120,14 @@ const startOn = Effect.fnUntraced(function* startOnStorage(
   const cipher = yield* secretsCipherOrRefuse;
   yield* Effect.flatMap(Effect.orDie(retiredAdminSetting), retiredAdminSettingWarned);
   const onFly = yield* behindFly;
-  const frameAncestors = yield* frameAncestorsOrRefuse;
+  const { boardGuidelines, frameAncestors } = yield* serveOptionsOrRefuse;
   const assets = yield* chosenAssetStore(path);
   const stores = Layer.merge(layers.storage({ cipher, setting: served.setting }), assets);
   const server = cookoutServer({
     ...listen,
     ...webFolderOf(layers),
     behindFly: onFly,
+    boardGuidelines,
     frameAncestors,
   });
   const callsOut = Layer.mergeAll(

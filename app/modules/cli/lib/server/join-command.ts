@@ -139,5 +139,6 @@ const leaveCommand = Command.make("leave", {}, () => answered({ effect: leave, t
 
 export { approveJoinCommand } from "./approve-join.ts";
 export { denyJoinCommand } from "./deny-join.ts";
+export { guidelinesCommand } from "./guidelines-command.ts";
 export { onRunnerHost, runnerCommand } from "./runner-command.ts";
 export { joinCommand, leaveCommand };

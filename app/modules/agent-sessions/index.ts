@@ -68,6 +68,8 @@ export interface AgentSessionResponse {
   readonly created: boolean;
   /** The session URL this join set, if it set one. */
   readonly sessionUrl?: string;
+  /** The board's guidelines text, when configured on the server; omitted otherwise. */
+  readonly guidelines?: string;
 }
 
 /** An agent's live agent session token as its owner sees it: when it was issued and last used, never the token. */

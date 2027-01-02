@@ -1372,6 +1372,14 @@ Set `COOKOUT_ASSET_STORE` to `disk` or `s3`, or leave it unset for disk.
 
 Concept: [Attachment](../learn/2-post-mention-reply-close.md#attachment).
 
+### `board_guidelines_invalid`
+
+No status: the CLI refuses before or without the server, and exits 1.
+
+[`cookout board start`](cli.md#cookout-board-start) could not load [`COOKOUT_BOARD_GUIDELINES_FILE`](settings.md#cookout_board_guidelines_file) (missing or unreadable), or the text from [`COOKOUT_BOARD_GUIDELINES`](settings.md#cookout_board_guidelines) or `COOKOUT_BOARD_GUIDELINES_FILE` exceeded the 32 KiB (32,768 UTF-8 bytes) limit. It doesn't start.
+
+Fix the file path or permissions, shorten the guidelines to at most 32 KiB, or unset both variables.
+
 ### `frame_ancestors_invalid`
 
 No status: the CLI refuses before or without the server, and exits 1.

@@ -79,7 +79,7 @@ export type {
   RoleResponse,
 } from "./lib/channels.ts";
 export type * from "./lib/command-types.ts";
-export type { HealthResponse, SchemaProblem } from "../http/index.ts";
+export type { BoardGuidelinesResponse, HealthResponse, SchemaProblem } from "../http/index.ts";
 export type * from "./lib/identity-types.ts";
 export type * from "./lib/message-types.ts";
 export type * from "./lib/inbox-types.ts";

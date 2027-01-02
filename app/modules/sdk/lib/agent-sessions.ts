@@ -15,11 +15,13 @@ import {
   collectAgentJoinRequestPath,
   identityAgentSessionPath,
 } from "../../agent-sessions/index.ts";
+import { getJson, send } from "./request.ts";
 import {
   isAgentJoinCollectedResponse,
   isAgentJoinRequestResponse,
   isAgentJoinRequestStartedResponse,
   isAgentSessionResponse,
+  isBoardGuidelinesResponse,
   isDenyAgentJoinResponse,
   isJoinCodeResponse,
   isLeaveResponse,
@@ -27,11 +29,15 @@ import {
   isRevokeAgentSessionResponse,
 } from "./generated/validators.js";
 import { joinCodesPath, redeemJoinCodePath } from "../../agent-sessions/join-codes.ts";
+import type { BoardGuidelinesResponse } from "../../http/index.ts";
 import type { ClientConnection } from "./request.ts";
 import type { JoinCodeCalls } from "../../agent-sessions/join-codes.ts";
-import { send } from "./request.ts";
+import { boardGuidelinesPath } from "../../http/index.ts";
 
-type AgentApprovalCalls = AgentJoinCalls & JoinCodeCalls;
+type AgentApprovalCalls = AgentJoinCalls &
+  JoinCodeCalls & {
+    readonly boardGuidelines: () => Promise<BoardGuidelinesResponse>;
+  };
 
 interface AgentSessionCalls extends AgentApprovalCalls {
   readonly join: (request: JoinRequest) => Promise<AgentSessionResponse>;
@@ -118,6 +124,10 @@ function agentSessionCalls(server: ClientConnection): AgentSessionCalls {
   return {
     ...agentJoinCalls(server),
     ...joinCodeCalls(server),
+    boardGuidelines: async () => {
+      const answer = await getJson(server, boardGuidelinesPath, isBoardGuidelinesResponse);
+      return answer;
+    },
     join: async (body) => {
       const issued = await send(server, {
         body,
