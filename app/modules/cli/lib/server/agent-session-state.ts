@@ -51,6 +51,7 @@ interface AgentSessionStateLocation {
   readonly file: string;
   readonly folder: string;
   readonly fs: FileSystem.FileSystem;
+  readonly path: Path.Path;
 }
 
 const STATE_SUFFIX = ".json";
@@ -180,7 +181,7 @@ function locationOf({
     const name = `${Str.slice(KEY_START, KEY_LENGTH)(digest)}${STATE_SUFFIX}`;
     return Option.map(found, (base) => {
       const folder = path.join(base, AGENT_SESSIONS);
-      return { base, file: path.join(folder, name), folder, fs };
+      return { base, file: path.join(folder, name), folder, fs, path };
     });
   });
 }
@@ -269,7 +270,7 @@ function filesBeside<Value>({
     if (Option.isNone(found)) {
       return NOTHING_FOUND;
     }
-    const location = { base: found.value, file: "", folder: path.join(found.value, AGENT_SESSIONS), fs };
+    const location = { base: found.value, file: "", folder: path.join(found.value, AGENT_SESSIONS), fs, path };
     return yield* listBeside({ decode: Schema.decodeEffect(Schema.fromJsonString(schema)), location, suffix });
   });
 }

@@ -1,6 +1,5 @@
-import { Effect, Option, String as Str } from "effect";
+import { Effect, FileSystem, Option, Path, String as Str } from "effect";
 import { checkFolder, failure } from "./state-folder.ts";
-import type { FileSystem } from "effect";
 import { isAlive } from "./process-alive.ts";
 
 interface JoinLockFailure {
@@ -18,6 +17,7 @@ interface JoinLockLocation {
   readonly file: string;
   readonly folder: string;
   readonly fs: FileSystem.FileSystem;
+  readonly path: Path.Path;
 }
 
 const STATE_SUFFIX = ".json";
@@ -32,11 +32,18 @@ function parseLockPid(text: string): Option.Option<number> {
   return Option.liftPredicate(parsed, (value) => Number.isInteger(value) && value >= MIN_PID);
 }
 
-function lockHolderAlive(fs: FileSystem.FileSystem, lockFile: string): Effect.Effect<boolean> {
+function lockHolderAlive(location: JoinLockLocation, lockFile: string): Effect.Effect<boolean> {
   return Effect.gen(function* checkJoinLockOwner() {
-    const text = yield* Effect.option(fs.readFileString(lockFile));
+    const text = yield* Effect.option(location.fs.readFileString(lockFile));
     const pid = Option.flatMap(text, parseLockPid);
-    return yield* Option.match(pid, { onNone: () => Effect.succeed(false), onSome: isAlive });
+    return yield* Option.match(pid, {
+      onNone: () => Effect.succeed(false),
+      onSome: (holder) =>
+        isAlive(holder).pipe(
+          Effect.provideService(FileSystem.FileSystem, location.fs),
+          Effect.provideService(Path.Path, location.path),
+        ),
+    });
   });
 }
 
@@ -45,16 +52,16 @@ function tryCreateLock(fs: FileSystem.FileSystem, lockFile: string): Effect.Effe
   return Effect.map(Effect.option(write), Option.isSome);
 }
 
-function acquireJoinLock(fs: FileSystem.FileSystem, lockFile: string): Effect.Effect<Option.Option<string>> {
+function acquireJoinLock(location: JoinLockLocation, lockFile: string): Effect.Effect<Option.Option<string>> {
   return Effect.gen(function* lockJoinSession() {
-    if (yield* tryCreateLock(fs, lockFile)) {
+    if (yield* tryCreateLock(location.fs, lockFile)) {
       return Option.some(lockFile);
     }
-    if (yield* lockHolderAlive(fs, lockFile)) {
+    if (yield* lockHolderAlive(location, lockFile)) {
       return Option.none();
     }
-    yield* Effect.ignore(fs.remove(lockFile, { force: true }));
-    const retried = yield* tryCreateLock(fs, lockFile);
+    yield* Effect.ignore(location.fs.remove(lockFile, { force: true }));
+    const retried = yield* tryCreateLock(location.fs, lockFile);
     return Option.liftPredicate(lockFile, () => retried);
   });
 }
@@ -75,7 +82,7 @@ function withJoinLockAt(location: JoinLockLocation): JoinLocker {
     Effect.scoped(
       Effect.gen(function* runUnderJoinLock() {
         yield* prepareFolder(location);
-        const acquired = yield* Effect.acquireRelease(acquireJoinLock(location.fs, lockFile), (lock) =>
+        const acquired = yield* Effect.acquireRelease(acquireJoinLock(location, lockFile), (lock) =>
           Option.match(lock, {
             onNone: () => Effect.void,
             onSome: (held) => Effect.ignore(location.fs.remove(held, { force: true })),
