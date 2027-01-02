@@ -30,7 +30,9 @@ const DEAD_PID = 4_194_305;
 const BRIGID = "brigid";
 const ONE_AT_A_TIME = { concurrency: 1 } as const;
 const ANTIGRAVITY_WAKE_SETTINGS = '{"permissions":{"allow":["command(cookout)"]}}';
-const ANTIGRAVITY_WAKE_SCRIPT = `inbox=$(cat); exec agy --resume "$1" --settings '${ANTIGRAVITY_WAKE_SETTINGS}' -p "$inbox"`;
+const ANTIGRAVITY_OPEN_GUARD_MATCH = String.raw`$1 != self && $1 != parent { is_agy = ($2 ~ /(^|\/)agy$/) || ($2 ~ /(^|\/)(sh|bash|dash|zsh|node|bun|deno)$/ && $3 != "-c" && $3 ~ /(^|\/)agy$/); if (is_agy) { for (i = 3; i <= NF; i++) { if ($i == sid || $i == "--resume=" sid) { found = 1; exit 0 } } } } END { exit(found ? 0 : 1) }`;
+const ANTIGRAVITY_OPEN_GUARD = `if ps -ww -eo pid=,args= </dev/null 2>/dev/null | awk -v sid="$1" -v self="$$" -v parent="$PPID" '${ANTIGRAVITY_OPEN_GUARD_MATCH}'; then exit 75; fi`;
+const ANTIGRAVITY_WAKE_SCRIPT = `${ANTIGRAVITY_OPEN_GUARD}; inbox=$(cat); exec agy --resume "$1" --settings '${ANTIGRAVITY_WAKE_SETTINGS}' -p "$inbox"`;
 
 interface AgyIds {
   readonly conversation?: string;

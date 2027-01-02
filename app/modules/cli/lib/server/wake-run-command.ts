@@ -61,7 +61,7 @@ function runEnvironment(woken: Beside): Effect.Effect<Readonly<Record<string, st
 function argvOf(woken: Woken): Effect.Effect<WakeCommand, never, LiveDeliveryNeeds> {
   const { background, place, registration } = woken;
   return Option.match(background, {
-    onNone: () => Effect.succeed(place.memory.command(place.lock.command(registration, registration.wakeCommand))),
+    onNone: () => Effect.map(place.lock.command(registration, registration.wakeCommand), place.memory.command),
     onSome: ({ command }) =>
       Effect.map(command({ ...cookoutEnvironment(woken), PATH: registration.path }), place.memory.detached),
   });

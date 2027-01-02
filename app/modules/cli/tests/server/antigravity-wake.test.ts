@@ -15,6 +15,7 @@ import {
   testCookout,
   untilRunnerEvents,
   wakeBoard,
+  wakeLockFileFor,
   wakeLog,
 } from "../../../testing/server.ts";
 import { expect, it } from "@effect/vitest";
@@ -101,10 +102,10 @@ it.effect(
   "flock prevents a duplicate wake run when the session lock is held, and falls back safely without flock",
   () =>
     Effect.gen(function* flockGuardAndFallback() {
-      const path = yield* Path.Path;
       const on = yield* wakeBoard;
       const log = yield* joinAgyWithFakeWake(on, "conv-flock");
-      yield* runWhileFlockHeld(on, path.join(on.folder, "wake-locks", "antigravity-brigid-conv-flock.lock"));
+      const lockFile = yield* wakeLockFileFor({ agent: BRIGID, folder: on.folder, root: "conv-flock", url: on.url });
+      yield* runWhileFlockHeld(on, lockFile);
       yield* runWithoutFlock(on);
       const events = yield* runnerEventsIn(on);
       const ran = yield* wakeLog(log);
