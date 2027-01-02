@@ -224,6 +224,12 @@ No default. Accepts `proxy`; any other value is refused with `usage`.
 
 `proxy` says a proxy adds the credential, as a Claude Code cloud session's network proxy adds `Authorization: Bearer` from a network secret for the board's host. Every verb but `join`, `login` and `logout` then sends no token, whatever `COOKOUT_TOKEN`, `COOKOUT_SESSION`, a join or a Login holds, and `cookout whoami`'s `source` is `proxy`; a set `COOKOUT_TOKEN` or a join it ignores gets one line on stderr saying so. Unset, a missing credential is refused as under `COOKOUT_TOKEN`.
 
+### `COOKOUT_RADAR_REQUIRE_FOR_MENTION`
+
+No default. Accepts a comma-separated list of identity names, such as `alice` or `alice,bob`.
+
+Opt-in CLI guard for [`cookout message post`](cli.md#cookout-message-post): when set, posting a message that mentions any listed `@name` without a radar status flag (`--waiting`, `--scheduled`, `--resolved`, or `--fyi`) or a `radar` field in `--data` is refused with `usage`. Unset or empty, no mention requires a radar flag.
+
 ### `COOKOUT_STATE_DIR`
 
 No default. Accepts a folder path.

@@ -269,7 +269,6 @@ export const cookoutToken = Config.String("COOKOUT_TOKEN").pipe(Config.withDefau
  * (mattpocock/cookout#340). Any other value is refused. Empty counts as unset.
  */
 export const cookoutAuth = Config.String("COOKOUT_AUTH").pipe(Config.withDefault(""));
-
 /**
  * `COOKOUT_SESSION`: an agent session token, such as one `cookout join --print-env` printed, that every CLI verb but
  * `board start` sends ahead of everything inside a harness, and when `COOKOUT_TOKEN` is unset outside one
@@ -278,6 +277,7 @@ export const cookoutAuth = Config.String("COOKOUT_AUTH").pipe(Config.withDefault
 export const cookoutSession = Config.String("COOKOUT_SESSION").pipe(Config.withDefault(""));
 
 export { npmRegistry } from "./lib/server/npm-registry.ts";
+export { radarRequireForMention } from "./lib/server/radar.ts";
 export { isWakeRun, wakeRunVariable } from "./lib/server/wake-run.ts";
 
 /**
