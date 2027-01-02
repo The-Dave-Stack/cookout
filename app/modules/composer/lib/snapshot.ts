@@ -1,12 +1,12 @@
 import type { ChannelName, Identity, IdentityName, Role } from "../../sdk/index.ts";
 import { channelsTyped, withChannel } from "./typed-channel.ts";
 import { mentionSuggestionsOf, nameOf, unmentionable } from "./mention-suggestions.ts";
+import { shortcodesTyped, withShortcode } from "./typed-shortcode.ts";
 import type { Command } from "./commands.ts";
-import type { KeptText } from "./kept-text.ts";
 import type { MentionSuggestion } from "./mention-suggestions.ts";
+import type { ShortcodeGlyph } from "../../views/shortcodes.ts";
 import type { WebhookCommand } from "../../webhook-commands/index.ts";
 import { inlineField } from "./schema-fields.ts";
-import { sameSnapshot } from "../../board/index.ts";
 import { startingTyped } from "./commands.ts";
 
 const NOTHING = 0;
@@ -30,6 +30,7 @@ interface DraftSnapshot {
   readonly caret: number;
   readonly suggestions: readonly MentionSuggestion[];
   readonly channels: readonly ChannelName[];
+  readonly shortcodes: readonly ShortcodeGlyph[];
   readonly commands: readonly Command[];
   readonly webhookCommands: readonly WebhookCommand[];
   readonly webhookCommand: WebhookCommand | null;
@@ -58,6 +59,7 @@ const EMPTY = {
   focusRequests: NOTHING,
   highlighted: NOTHING,
   returned: false,
+  shortcodes: [],
   suggestions: [],
   text: "",
   webhookCommand: null,
@@ -78,6 +80,7 @@ function written(sources: Sources, previous: DraftSnapshot, typed: Typed): Draft
     focusRequests: previous.focusRequests,
     highlighted: NOTHING,
     returned: false,
+    shortcodes: shortcodesTyped({ caret, text }),
     suggestions,
     text,
     webhookCommand: previous.webhookCommand,
@@ -106,6 +109,11 @@ function mentioned(sources: Sources, snapshot: DraftSnapshot, name: string): Dra
 
 function channelled(sources: Sources, snapshot: DraftSnapshot, name: string): DraftSnapshot {
   const { caret, text } = withChannel({ caret: snapshot.caret, name, text: snapshot.text });
+  return written(sources, snapshot, { caret, text });
+}
+
+function shortcoded(sources: Sources, snapshot: DraftSnapshot, symbol: string): DraftSnapshot {
+  const { caret, text } = withShortcode({ caret: snapshot.caret, symbol, text: snapshot.text });
   return written(sources, snapshot, { caret, text });
 }
 
@@ -144,20 +152,35 @@ function picked(sources: Sources, snapshot: DraftSnapshot, commands: readonly We
   return result;
 }
 
-function chosen(sources: Sources, snapshot: DraftSnapshot): DraftSnapshot {
-  const at = snapshot.highlighted;
-  const listed = snapshot.commands.length;
-  if (at < listed) {
-    return completed(sources, snapshot, snapshot.commands.slice(at, at + ONE));
-  }
-  let result = picked(sources, snapshot, snapshot.webhookCommands.slice(at - listed, at - listed + ONE));
+interface Picking {
+  readonly sources: Sources;
+  readonly snapshot: DraftSnapshot;
+  readonly at: number;
+  readonly initial: DraftSnapshot;
+}
+
+function pickSuggested({ at, initial, snapshot, sources }: Picking): DraftSnapshot {
+  let result = initial;
   for (const suggestion of snapshot.suggestions.slice(at, at + ONE)) {
     result = mentioned(sources, snapshot, nameOf(suggestion));
   }
   for (const name of snapshot.channels.slice(at, at + ONE)) {
     result = channelled(sources, snapshot, name);
   }
+  for (const entry of snapshot.shortcodes.slice(at, at + ONE)) {
+    result = shortcoded(sources, snapshot, entry.symbol);
+  }
   return result;
+}
+
+function chosen(sources: Sources, snapshot: DraftSnapshot): DraftSnapshot {
+  const at = snapshot.highlighted;
+  const listed = snapshot.commands.length;
+  if (at < listed) {
+    return completed(sources, snapshot, snapshot.commands.slice(at, at + ONE));
+  }
+  const initial = picked(sources, snapshot, snapshot.webhookCommands.slice(at - listed, at - listed + ONE));
+  return pickSuggested({ at, initial, snapshot, sources });
 }
 
 function optionNames(snapshot: DraftSnapshot): readonly string[] {
@@ -166,6 +189,7 @@ function optionNames(snapshot: DraftSnapshot): readonly string[] {
     ...snapshot.webhookCommands.map((command) => command.name),
     ...snapshot.suggestions.map((suggestion) => nameOf(suggestion)),
     ...snapshot.channels.map((name) => `#${name}`),
+    ...snapshot.shortcodes.map((entry) => entry.symbol),
   ];
 }
 
@@ -181,6 +205,7 @@ function dismissed(snapshot: DraftSnapshot): DraftSnapshot {
     commands: [],
     dismissed: true,
     highlighted: NOTHING,
+    shortcodes: [],
     suggestions: [],
     webhookCommands: [],
   };
@@ -203,6 +228,7 @@ interface Changes {
   readonly written: (previous: DraftSnapshot, typed: Typed) => DraftSnapshot;
   readonly mentioned: (snapshot: DraftSnapshot, name: string) => DraftSnapshot;
   readonly channelled: (snapshot: DraftSnapshot, name: string) => DraftSnapshot;
+  readonly shortcoded: (snapshot: DraftSnapshot, symbol: string) => DraftSnapshot;
   readonly picked: (snapshot: DraftSnapshot, name: string) => DraftSnapshot;
   readonly opened: (snapshot: DraftSnapshot, name: string) => DraftSnapshot;
   readonly completed: (snapshot: DraftSnapshot, name: string) => DraftSnapshot;
@@ -240,43 +266,13 @@ function changesFor(sources: Sources): Changes {
       ),
     refreshed: (snapshot) => refreshed(sources, snapshot),
     repliedTo: (snapshot, names) => repliedTo(sources, snapshot, names),
+    shortcoded: (snapshot, symbol) => shortcoded(sources, snapshot, symbol),
     unpicked,
     written: (previous, typed) => written(sources, previous, typed),
   };
 }
 
-interface DraftChanges {
-  readonly current: () => DraftSnapshot;
-  readonly change: (update: (snapshot: DraftSnapshot) => DraftSnapshot) => void;
-}
-
-interface Keeping {
-  readonly kept: KeptText;
-  readonly notify: () => void;
-}
-
-function restored(text: string): DraftSnapshot {
-  return dismissed({ ...EMPTY, caret: text.length, text });
-}
-
-function draftChanges({ kept, notify }: Keeping): DraftChanges {
-  let current: DraftSnapshot = restored(kept.text());
-  return {
-    change: (update) => {
-      const next = update(current);
-      if (next.text !== current.text) {
-        kept.keep(next.text);
-      }
-      if (!sameSnapshot({ after: next, before: current })) {
-        current = next;
-        notify();
-      }
-    },
-    current: () => current,
-  };
-}
-
-export { type Changes, type DraftSnapshot, type Sources, EMPTY, changesFor, draftChanges };
+export { type Changes, type DraftSnapshot, type Sources, EMPTY, changesFor, dismissed };
 export { type KeptText, keptTextIn } from "./kept-text.ts";
 export type { BrowserStorage } from "../../browser-storage/index.ts";
 export type { WebhookCommand } from "../../webhook-commands/index.ts";

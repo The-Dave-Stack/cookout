@@ -22,6 +22,7 @@ export function DraftText(props: DraftTextProps): ReactNode {
     channels: written.channels,
     commands: written.commands,
     draft,
+    shortcodes: written.shortcodes,
     suggestions: written.suggestions,
     webhookCommands: written.webhookCommands,
   });

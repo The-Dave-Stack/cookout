@@ -143,7 +143,7 @@ it("a long line in a plain-text code block wraps, and one in a ts block does not
 const FENCE = "```";
 const SHORTCODE_SAMPLE = [
   "Ship it :rocket: :thumbsup: :+1: :fire: :check: :warning: :tada: :eyes: :100: :heart: :smile:",
-  "Emoticons :) :-) :D :-D :( :-( ;) ;-) :P :-P :O :-O <3 and (:D)!",
+  "Emoticons :) :-) :D :-D :( :-( ;) ;-) :P :-P :O :-O and (:D)! <3",
   "Keep `inline :smile: :)` and https://example.com/:smile:/path and http://localhost:8080/:fire: and mailto:a@example.com",
   "Keep localhost:8080 127.0.0.1:3000 example.com:443 10:30 23:59:59 12:00 foo:)bar a:b foo:bar:baz foo:smile:bar :not_a_real_emoji:",
   `${FENCE}\nconst face = ":smile: :)";\n${FENCE}`,
@@ -159,7 +159,7 @@ it("renders shortcode emojis and bounded ASCII emoticons while leaving code, URL
 
   expect(shown.texts("p")).toStrictEqual([
     "Ship it 🚀 👍 👍 🔥 ✅ ⚠️ 🎉 👀 💯 ❤️ 😄",
-    "Emoticons 🙂 🙂 😄 😄 🙁 🙁 😉 😉 😛 😛 😮 😮 ❤️ and (😄)!",
+    "Emoticons 🙂 🙂 😄 😄 🙁 🙁 😉 😉 😛 😛 😮 😮 and (😄)! ❤️",
     "Keep inline :smile: :) and https://example.com/:smile:/path and http://localhost:8080/:fire: and mailto:a@example.com",
     "Keep localhost:8080 127.0.0.1:3000 example.com:443 10:30 23:59:59 12:00 foo:)bar a:b foo:bar:baz foo:smile:bar :not_a_real_emoji:",
   ]);
@@ -168,6 +168,42 @@ it("renders shortcode emojis and bounded ASCII emoticons while leaving code, URL
     ['const face = ":smile: :)";\n'],
   ]);
   expect(listed.messages.map((message) => message.text)).toStrictEqual([SHORTCODE_SAMPLE]);
+
+  shown.close();
+});
+
+const HEART_SAMPLE = [
+  "tarda <3 minutos",
+  "<3 items",
+  "<3 5",
+  "<30",
+  "<3.5",
+  "gracias <3",
+  "<3!",
+  "<3.",
+  "<3,",
+  "<3)",
+].join("\n\n");
+
+it("keeps <3 literal before a word or number while rendering standalone <3 and punctuated <3 as a heart", {
+  timeout: 5000,
+}, async () => {
+  expect.hasAssertions();
+
+  const shown = await shownMessage("web-md-heart-literal", HEART_SAMPLE, "tarda <3 minutos");
+
+  expect(shown.texts("p")).toStrictEqual([
+    "tarda <3 minutos",
+    "<3 items",
+    "<3 5",
+    "<30",
+    "<3.5",
+    "gracias ❤️",
+    "❤️!",
+    "❤️.",
+    "❤️,",
+    "❤️)",
+  ]);
 
   shown.close();
 });

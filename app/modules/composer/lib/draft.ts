@@ -1,6 +1,8 @@
-import type { Changes, DraftSnapshot } from "./snapshot.ts";
+import type { Changes, DraftSnapshot, KeptText } from "./snapshot.ts";
+import { EMPTY, dismissed } from "./snapshot.ts";
 import type { PendingAttachments } from "./pending-attachments.ts";
 import { createPendingAttachments } from "./pending-attachments.ts";
+import { sameSnapshot } from "../../board/index.ts";
 
 interface Clearable {
   readonly clear: () => void;
@@ -38,6 +40,7 @@ interface Choosing {
 interface Choices {
   readonly choose: (name: string) => void;
   readonly chooseChannel: (name: string) => void;
+  readonly chooseShortcode: (symbol: string) => void;
   readonly chooseHighlighted: () => void;
   readonly dismiss: () => void;
   readonly highlight: (direction: "down" | "up") => void;
@@ -54,6 +57,9 @@ function choicesOf({ change, changes }: Choosing): Choices {
     chooseHighlighted: () => {
       change((snapshot) => changes.chosen(snapshot));
     },
+    chooseShortcode: (symbol) => {
+      change((snapshot) => changes.shortcoded(snapshot, symbol));
+    },
     dismiss: () => {
       change(changes.dismissed);
     },
@@ -63,5 +69,36 @@ function choicesOf({ change, changes }: Choosing): Choices {
   };
 }
 
-export { choicesOf, storeIn, withAttachments };
+interface DraftChanges {
+  readonly current: () => DraftSnapshot;
+  readonly change: (update: (snapshot: DraftSnapshot) => DraftSnapshot) => void;
+}
+
+interface Keeping {
+  readonly kept: KeptText;
+  readonly notify: () => void;
+}
+
+function restored(text: string): DraftSnapshot {
+  return dismissed({ ...EMPTY, caret: text.length, text });
+}
+
+function draftChanges({ kept, notify }: Keeping): DraftChanges {
+  let current: DraftSnapshot = restored(kept.text());
+  return {
+    change: (update) => {
+      const next = update(current);
+      if (next.text !== current.text) {
+        kept.keep(next.text);
+      }
+      if (!sameSnapshot({ after: next, before: current })) {
+        current = next;
+        notify();
+      }
+    },
+    current: () => current,
+  };
+}
+
+export { type Choices, choicesOf, draftChanges, storeIn, withAttachments };
 export type { PendingAttachments } from "./pending-attachments.ts";
