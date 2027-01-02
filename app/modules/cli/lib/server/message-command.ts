@@ -1,16 +1,18 @@
 import { Argument, Command, Flag } from "effect/cli";
+import { Effect, Option, Schema } from "effect";
 import type { ListMessagesQuery, PostMessageRequest } from "../../../messages/client.ts";
-import { Option, Schema } from "effect";
 import { answer, answered, refused } from "./output.ts";
+import { applyRadar, fyiFlag, resolvedFlag, scheduledFlag, waitingFlag } from "./radar.ts";
 import { attachFlag, postAttaching } from "./attachments.ts";
 import { deletedText, messagesText, postedText } from "./message-texts.ts";
 import type { AgentSessionStateNeeds } from "./agent-session-state.ts";
 import type { CommandFailed } from "./output.ts";
-import type { Effect } from "effect";
 import type { MessageId } from "../../../messages/index.ts";
+import type { RadarFlags } from "./radar.ts";
 import { isMessageId } from "../../../messages/index.ts";
+import { warnOnUnreadCitedThreads } from "./cited-threads.ts";
 
-interface PostFlags {
+interface PostFlags extends RadarFlags {
   readonly attach: readonly string[];
   readonly channel: string;
   readonly close: boolean;
@@ -69,8 +71,17 @@ function postRequest({ channel, close, data, replyTo, seen, text, title }: PostF
 }
 
 function posted(flags: PostFlags): Effect.Effect<void, CommandFailed, AgentSessionStateNeeds> {
-  const posting = postAttaching({ files: flags.attach, request: postRequest(flags) });
-  return answered({ effect: posting, text: postedText });
+  return Effect.gen(function* postMessage() {
+    const radar = yield* applyRadar({ data: flags.data, flags, text: flags.text });
+    if (!radar.ok) {
+      return yield* refused(radar.problem);
+    }
+    const request = postRequest({ ...flags, data: radar.data, text: radar.text });
+    const posting = Effect.tap(postAttaching({ files: flags.attach, request }), () =>
+      warnOnUnreadCitedThreads(flags.text),
+    );
+    return yield* answered({ effect: posting, text: postedText });
+  });
 }
 
 const channelArgument = Argument.String("channel").pipe(Argument.withDescription("The channel's name."));
@@ -111,10 +122,14 @@ const messagePostCommand = Command.make(
     channel: channelArgument,
     close: closeFlag,
     data: dataFlag,
+    fyi: fyiFlag,
     replyTo: replyToFlag,
+    resolved: resolvedFlag,
+    scheduled: scheduledFlag,
     seen: seenFlag,
     text: textArgument,
     title: titleFlag,
+    waiting: waitingFlag,
   },
   (flags) =>
     Option.match(usageProblem(flags), {

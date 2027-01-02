@@ -944,6 +944,7 @@ docs/reference/settings.md#cookout_max_idle_expiry
 docs/reference/settings.md#cookout_no_token_requests_per_minute
 docs/reference/settings.md#cookout_presence_grace_seconds
 docs/reference/settings.md#cookout_public_url
+docs/reference/settings.md#cookout_radar_require_for_mention
 docs/reference/settings.md#cookout_release_track
 docs/reference/settings.md#cookout_requests_per_minute
 docs/reference/settings.md#cookout_require_agent_thread_title
